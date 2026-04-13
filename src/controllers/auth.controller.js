@@ -1,0 +1,44 @@
+import { authService } from "../services/auth.service.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+
+const register = asyncHandler(async (req, res) => {
+  const user = await authService.registerUser(req.body);
+
+  res.status(201).json({
+    success: true,
+    message: "Account created successfully.",
+    data: {
+      user,
+    },
+  });
+});
+
+const login = asyncHandler(async (req, res) => {
+  const user = await authService.loginUser(req.body);
+
+  res.status(200).json({
+    success: true,
+    message: "Login successful.",
+    data: {
+      user,
+    },
+  });
+});
+
+const me = asyncHandler(async (req, res) => {
+  const user = await authService.getAuthenticatedUser(req.user.uid);
+
+  res.status(200).json({
+    success: true,
+    message: "User profile fetched successfully.",
+    data: {
+      user,
+    },
+  });
+});
+
+export const authController = {
+  register,
+  login,
+  me,
+};
