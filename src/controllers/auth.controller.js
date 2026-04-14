@@ -37,8 +37,18 @@ const me = asyncHandler(async (req, res) => {
   });
 });
 
+const deleteAccount = asyncHandler(async (req, res) => {
+  await authService.deleteUser(req.user.uid);
+
+  res.status(200).json({
+    success: true,
+    message: "Account deleted successfully.",
+  });
+});
+
 export const authController = {
   register,
   login,
   me,
+  deleteAccount,
 };
