@@ -118,7 +118,22 @@ const upsertUserProfile = async (userInput) => {
   return userProfile;
 };
 
+const deleteUserRecord = async (uid) => {
+  try {
+    await User.findOneAndDelete({ uid });
+  } catch {
+    // Silent fail for MongoDB
+  }
+
+  try {
+    await usersCollection.doc(uid).delete();
+  } catch {
+    // Silent fail for Firestore
+  }
+};
+
 export const userService = {
   getUserByUid,
   upsertUserProfile,
+  deleteUserRecord,
 };

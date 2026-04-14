@@ -77,8 +77,21 @@ const getAuthenticatedUser = async (uid) => {
   });
 };
 
+const deleteUser = async (uid) => {
+  try {
+    await auth.deleteUser(uid);
+  } catch (error) {
+    if (error.code !== 'auth/user-not-found') {
+      throw new ApiError(500, "Failed to delete user from Firebase Auth.");
+    }
+  }
+
+  await userService.deleteUserRecord(uid);
+};
+
 export const authService = {
   registerUser,
   loginUser,
   getAuthenticatedUser,
+  deleteUser,
 };
