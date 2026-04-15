@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 
+import ReferralReward from "../models/referralReward.model.js";
 import Reward from "../models/reward.model.js";
 import User from "../models/user.model.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -11,6 +12,7 @@ const ALLOWED_SELECTED_HOURS = [1, 12];
 const XRP_DECIMALS = 10;
 const FREE_SPEED = "1 KH/s";
 const SECONDS_PER_HOUR = 3600;
+const REFERRAL_REWARD_PERCENTAGE = 0.05;
 
 const roundToXrpPrecision = (value) => Number(Number(value).toFixed(XRP_DECIMALS));
 
@@ -270,6 +272,13 @@ const buildActivityEntry = (amount) => ({
   title: "Mining Reward Claimed",
 });
 
+const buildReferralActivityEntry = (amount) => ({
+  amount: `+${roundToXrpPrecision(amount).toFixed(XRP_DECIMALS)} XRP`,
+  id: `referral-reward-${Date.now()}`,
+  timeLabel: "Just now",
+  title: "Referral Reward Claimed",
+});
+
 const setUserMiningRate = async ({ uid, hourlyRate, session = null }) => {
   const query = User.findOne({ uid });
 
@@ -325,6 +334,115 @@ const creditWalletForClaim = async ({
     totalEarnings: user.wallet.totalEarnings,
     miningRate: user.wallet.miningRate,
   };
+};
+
+const creditReferrerWalletForReferral = async ({
+  session,
+  referrerUid,
+  referralRewardAmount,
+}) => {
+  const query = User.findOne({ uid: referrerUid });
+  query.session(session);
+
+  const referrerUser = await query;
+
+  if (!referrerUser?.wallet) {
+    return null;
+  }
+
+  const currentBalance = parseXrpAmount(referrerUser.wallet.balance);
+  const currentTotalEarnings = parseXrpAmount(referrerUser.wallet.totalEarnings);
+  const updatedBalance = roundToXrpPrecision(currentBalance + referralRewardAmount);
+  const updatedTotalEarnings = roundToXrpPrecision(
+    currentTotalEarnings + referralRewardAmount,
+  );
+  const currentActivity = Array.isArray(referrerUser.activity) ? referrerUser.activity : [];
+
+  referrerUser.wallet.balance = formatXrpAmount(updatedBalance);
+  referrerUser.wallet.totalEarnings = formatXrpAmount(updatedTotalEarnings);
+  referrerUser.activity = [
+    buildReferralActivityEntry(referralRewardAmount),
+    ...currentActivity,
+  ].slice(0, 50);
+  referrerUser.updatedAt = new Date().toISOString();
+
+  await referrerUser.save({ session });
+
+  return {
+    balance: referrerUser.wallet.balance,
+    totalEarnings: referrerUser.wallet.totalEarnings,
+  };
+};
+
+const createReferralRewardForInviteeClaim = async ({
+  session,
+  inviteeEmail,
+  claimedAmount,
+  rewardSession,
+  claimDate,
+}) => {
+  const inviteeUserQuery = User.findOne({ email: inviteeEmail });
+  inviteeUserQuery.session(session);
+  const inviteeUser = await inviteeUserQuery;
+
+  const referrerEmail =
+    typeof inviteeUser?.referralCode === "string"
+      ? inviteeUser.referralCode.trim().toLowerCase()
+      : "";
+
+  if (!referrerEmail || referrerEmail === inviteeEmail) {
+    return null;
+  }
+
+  const referrerUserQuery = User.findOne({ email: referrerEmail });
+  referrerUserQuery.session(session);
+  const referrerUser = await referrerUserQuery;
+
+  if (!referrerUser) {
+    return null;
+  }
+
+  const existingReferralRewardQuery = ReferralReward.findOne({
+    invitee: inviteeEmail,
+    miningStartTime: rewardSession.miningStartTime,
+  });
+  existingReferralRewardQuery.session(session);
+  const existingReferralReward = await existingReferralRewardQuery;
+
+  if (existingReferralReward) {
+    return existingReferralReward.toObject();
+  }
+
+  const referralRewardAmount = roundToXrpPrecision(claimedAmount * REFERRAL_REWARD_PERCENTAGE);
+
+  if (referralRewardAmount <= 0) {
+    return null;
+  }
+
+  const referralRewardDoc = new ReferralReward({
+    claimDate,
+    referrer: referrerEmail,
+    invitee: inviteeEmail,
+    reward: referralRewardAmount,
+    status: "claimed",
+    selectedHour: rewardSession.selectedHour,
+    multiplier: rewardSession.multiplier,
+    miningStartTime: rewardSession.miningStartTime,
+    isActive: true,
+    withdrawalDate: null,
+    wallet: null,
+    withdrawId: null,
+  });
+
+  await referralRewardDoc.save({ session });
+
+  await creditReferrerWalletForReferral({
+    session,
+    referrerUid: referrerUser.uid,
+    referralRewardAmount,
+  });
+
+  return referralRewardDoc.toObject();
 };
 
 const startMining = async ({ uid, email, selectedHour, selectedMiningPower }) => {
@@ -552,9 +670,17 @@ const claimMining = async ({ uid, email }) => {
         claimedAmount,
         miningRatePerHour,
       });
+      const referralReward = await createReferralRewardForInviteeClaim({
+        session,
+        inviteeEmail: resolvedEmail,
+        claimedAmount,
+        rewardSession: activeReward,
+        claimDate: now,
+      });
 
       responsePayload = {
         claimedAmount,
+        referralReward,
         reward: activeReward.toObject(),
         wallet,
       };
