@@ -10,6 +10,7 @@ const ALLOWED_MULTIPLIERS = [1, 2, 4, 8, 10, 15, 20, 25];
 const ALLOWED_SELECTED_HOURS = [1, 12];
 const XRP_DECIMALS = 10;
 const FREE_SPEED = "1 KH/s";
+const SECONDS_PER_HOUR = 3600;
 
 const roundToXrpPrecision = (value) => Number(Number(value).toFixed(XRP_DECIMALS));
 
@@ -126,18 +127,35 @@ const validateMultiplier = (multiplier) => {
 };
 
 const calculateRatePerSecond = ({ baseRate, multiplier }) =>
-  (baseRate * multiplier) / 3600;
+  (baseRate * multiplier) / SECONDS_PER_HOUR;
 
 const calculatePointsForDuration = ({ durationSeconds, baseRate, multiplier }) =>
   roundToXrpPrecision(durationSeconds * calculateRatePerSecond({ baseRate, multiplier }));
 
 const calculateExpectedPoints = ({ selectedHour, baseRate, multiplier }) => {
-  const fullDurationSeconds = selectedHour * 3600;
+  const fullDurationSeconds = selectedHour * SECONDS_PER_HOUR;
   return calculatePointsForDuration({
     durationSeconds: fullDurationSeconds,
     baseRate,
     multiplier,
   });
+};
+
+const getSessionWindowEnd = (reward) =>
+  new Date(reward.miningStartTime.getTime() + reward.selectedHour * SECONDS_PER_HOUR * 1000);
+
+const getEffectiveDurationSeconds = ({ startTime, endTime, windowEnd }) => {
+  if (!(startTime instanceof Date) || !(endTime instanceof Date) || !(windowEnd instanceof Date)) {
+    return 0;
+  }
+
+  const effectiveEnd = endTime.getTime() > windowEnd.getTime() ? windowEnd : endTime;
+
+  if (effectiveEnd.getTime() <= startTime.getTime()) {
+    return 0;
+  }
+
+  return toSeconds(startTime, effectiveEnd);
 };
 
 const getOpenHistoryIndex = (reward) =>
@@ -150,30 +168,53 @@ const closeOpenHistoryEntry = ({ reward, closedAt }) => {
     return 0;
   }
 
+  const sessionWindowEnd = getSessionWindowEnd(reward);
   const openEntry = reward.multiplierHistory[openHistoryIndex];
   const entryStart = openEntry.startTime || reward.currentMultiplierStartTime;
-  const durationSeconds = toSeconds(entryStart, closedAt);
+  const durationSeconds = getEffectiveDurationSeconds({
+    startTime: entryStart,
+    endTime: closedAt,
+    windowEnd: sessionWindowEnd,
+  });
+  const effectiveEnd =
+    closedAt.getTime() > sessionWindowEnd.getTime() ? sessionWindowEnd : closedAt;
   const earnedPoints = calculatePointsForDuration({
     durationSeconds,
     baseRate: reward.baseRate,
     multiplier: openEntry.multiplier,
   });
 
-  openEntry.endTime = closedAt;
+  openEntry.endTime = effectiveEnd;
   openEntry.duration = roundToXrpPrecision(durationSeconds);
   openEntry.earnedPoints = earnedPoints;
 
   return earnedPoints;
 };
 
-const sumClosedHistoryPoints = (reward) =>
-  reward.multiplierHistory.reduce((sum, entry) => {
+const sumClosedHistoryPoints = (reward) => {
+  const sessionWindowEnd = getSessionWindowEnd(reward);
+
+  return reward.multiplierHistory.reduce((sum, entry) => {
     if (entry.endTime === null) {
       return sum;
     }
 
-    return sum + Number(entry.earnedPoints || 0);
+    const durationSeconds = getEffectiveDurationSeconds({
+      startTime: entry.startTime,
+      endTime: entry.endTime,
+      windowEnd: sessionWindowEnd,
+    });
+
+    return (
+      sum +
+      calculatePointsForDuration({
+        durationSeconds,
+        baseRate: reward.baseRate,
+        multiplier: entry.multiplier,
+      })
+    );
   }, 0);
+};
 
 const getActiveRewardByEmail = async (email, { session = null } = {}) => {
   const query = Reward.findOne({ email, isActive: true, status: "mining" });
@@ -186,8 +227,11 @@ const getActiveRewardByEmail = async (email, { session = null } = {}) => {
 };
 
 const buildRewardSnapshot = (reward, now = new Date()) => {
+  const sessionWindowEnd = getSessionWindowEnd(reward);
+  const cappedNow =
+    now.getTime() > sessionWindowEnd.getTime() ? sessionWindowEnd : now;
   const elapsedSeconds = toSeconds(reward.miningStartTime, now);
-  const requiredSeconds = reward.selectedHour * 3600;
+  const requiredSeconds = reward.selectedHour * SECONDS_PER_HOUR;
   const remainingSeconds = Math.max(0, requiredSeconds - elapsedSeconds);
   const closedPoints = sumClosedHistoryPoints(reward);
 
@@ -196,7 +240,11 @@ const buildRewardSnapshot = (reward, now = new Date()) => {
   if (openHistoryIndex >= 0) {
     const openEntry = reward.multiplierHistory[openHistoryIndex];
     const startTime = openEntry.startTime || reward.currentMultiplierStartTime;
-    const activeDurationSeconds = toSeconds(startTime, now);
+    const activeDurationSeconds = getEffectiveDurationSeconds({
+      startTime,
+      endTime: cappedNow,
+      windowEnd: sessionWindowEnd,
+    });
     activePoints = calculatePointsForDuration({
       durationSeconds: activeDurationSeconds,
       baseRate: reward.baseRate,
@@ -208,6 +256,7 @@ const buildRewardSnapshot = (reward, now = new Date()) => {
 
   return {
     claimable: remainingSeconds <= 0,
+    windowEnded: remainingSeconds <= 0,
     elapsedSeconds: roundToXrpPrecision(elapsedSeconds),
     remainingSeconds: roundToXrpPrecision(remainingSeconds),
     totalEarned,
@@ -406,6 +455,14 @@ const boostMining = async ({ uid, email, multiplier }) => {
 
       if (!activeReward) {
         throw new ApiError(404, "No active mining session found.");
+      }
+
+      const snapshot = buildRewardSnapshot(activeReward, now);
+      if (snapshot.claimable) {
+        throw new ApiError(
+          400,
+          "Mining session window has ended. Please claim the reward before starting a new session.",
+        );
       }
 
       if (activeReward.multiplier === parsedMultiplier) {
