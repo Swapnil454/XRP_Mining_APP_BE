@@ -1,9 +1,9 @@
 import DailyReward from "../models/dailyReward.model.js";
 import GlobalSetting from "../models/globalSetting.model.js";
-import { userService } from "./user.service.js";
 import { ApiError } from "../utils/ApiError.js";
+import { loadDollarRateConfig } from "./rateConfig.service.js";
+import { userService } from "./user.service.js";
 
-const RATE_VALUE_TYPE = "RATE_VALUE";
 const DAILY_REWARD_CONSTANTS_TYPE = "DAILY_REWARD_CONSTANTS";
 const DEFAULT_PLAN = "Free";
 const XRP_DECIMALS = 10;
@@ -51,23 +51,13 @@ const resolveUserEmail = async ({ uid, email }) => {
 };
 
 const loadDailyRewardInputs = async (plan) => {
-  const [rateSetting, rewardConstants] = await Promise.all([
-    GlobalSetting.findOne({ type: RATE_VALUE_TYPE }),
+  const [rateConfig, rewardConstants] = await Promise.all([
+    loadDollarRateConfig(),
     GlobalSetting.findOne({ type: DAILY_REWARD_CONSTANTS_TYPE }),
   ]);
 
-  if (!rateSetting) {
-    throw new ApiError(404, "RATE_VALUE global setting not found.");
-  }
-
   if (!rewardConstants) {
     throw new ApiError(404, "DAILY_REWARD_CONSTANTS global setting not found.");
-  }
-
-  const rateValue = Number(rateSetting.value);
-
-  if (!Number.isFinite(rateValue) || rateValue <= 0) {
-    throw new ApiError(400, "RATE_VALUE must be a valid number greater than zero.");
   }
 
   const planValues = normalizePlanValues(rewardConstants.dailyRewardValues, plan);
@@ -84,13 +74,13 @@ const loadDailyRewardInputs = async (plan) => {
   }
 
   return {
-    rateValue,
+    xrpDollarValue: Number(rateConfig.xrpDollarValue),
     planValues: planValues.map((item) => Number(item)),
   };
 };
 
-const toXrpAmount = (usdAmount, rateValue) =>
-  Number((usdAmount / rateValue).toFixed(XRP_DECIMALS));
+const toXrpAmount = (usdAmount, xrpDollarValue) =>
+  Number((usdAmount / xrpDollarValue).toFixed(XRP_DECIMALS));
 
 const claimDailyReward = async ({ uid, email, day, plan = DEFAULT_PLAN }) => {
   const parsedDay = Number(day);
@@ -127,7 +117,7 @@ const claimDailyReward = async ({ uid, email, day, plan = DEFAULT_PLAN }) => {
   }
 
   const usdAmount = rewardInputs.planValues[parsedDay - 1];
-  const xrpAmount = toXrpAmount(usdAmount, rewardInputs.rateValue);
+  const xrpAmount = toXrpAmount(usdAmount, rewardInputs.xrpDollarValue);
 
   const dailyReward = await DailyReward.create({
     email: resolvedEmail,
@@ -144,7 +134,8 @@ const claimDailyReward = async ({ uid, email, day, plan = DEFAULT_PLAN }) => {
       plan: resolvedPlan,
       day: parsedDay,
       usdAmount,
-      rateValue: rewardInputs.rateValue,
+      rateValue: rewardInputs.xrpDollarValue,
+      xrpDollarValue: rewardInputs.xrpDollarValue,
       xrpAmount,
     },
   };
@@ -163,12 +154,13 @@ const getDailyRewardConfig = async ({ plan = DEFAULT_PLAN } = {}) => {
   const rewards = rewardInputs.planValues.map((usdAmount, index) => ({
     day: index + 1,
     usdAmount,
-    xrpAmount: toXrpAmount(usdAmount, rewardInputs.rateValue),
+    xrpAmount: toXrpAmount(usdAmount, rewardInputs.xrpDollarValue),
   }));
 
   return {
     plan: resolvedPlan,
-    rateValue: rewardInputs.rateValue,
+    rateValue: rewardInputs.xrpDollarValue,
+    xrpDollarValue: rewardInputs.xrpDollarValue,
     rewards,
   };
 };

@@ -1,6 +1,10 @@
 import mongoose from "mongoose";
 
-const supportedGlobalSettingTypes = ["RATE_VALUE", "DAILY_REWARD_CONSTANTS"];
+const supportedGlobalSettingTypes = [
+  "BASE_DOLLAR_VALUE",
+  "XRP_DOLLAR_VALUE",
+  "DAILY_REWARD_CONSTANTS",
+];
 
 const hasValidDailyRewardValues = (valueMap) =>
   valueMap instanceof Map &&
@@ -27,14 +31,17 @@ const globalSettingSchema = new mongoose.Schema(
       default: null,
       validate: {
         validator(value) {
-          if (this.type === "RATE_VALUE") {
+          if (
+            this.type === "BASE_DOLLAR_VALUE" ||
+            this.type === "XRP_DOLLAR_VALUE"
+          ) {
             return Number.isFinite(value);
           }
 
           return value === null || value === undefined;
         },
         message:
-          "value is required only for RATE_VALUE and must be a valid number.",
+          "value is required only for BASE_DOLLAR_VALUE and XRP_DOLLAR_VALUE, and must be a valid number.",
       },
     },
     title: {

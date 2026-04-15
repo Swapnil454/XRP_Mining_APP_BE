@@ -12,7 +12,7 @@ const runSeed = async () => {
     }
 
     await globalSettingsService.seedGlobalSettings();
-    console.log("Global settings and daily reward constants are seeded.");
+    console.log("Global settings are seeded successfully.");
   } catch (error) {
     console.error("Failed to seed global settings:", error.message);
     process.exitCode = 1;
