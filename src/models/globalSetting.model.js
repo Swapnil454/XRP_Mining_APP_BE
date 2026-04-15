@@ -4,6 +4,7 @@ const supportedGlobalSettingTypes = [
   "BASE_DOLLAR_VALUE",
   "XRP_DOLLAR_VALUE",
   "DAILY_REWARD_CONSTANTS",
+  "SURPRISE_GIFT_CONFIG",
 ];
 
 const hasValidDailyRewardValues = (valueMap) =>
@@ -15,6 +16,22 @@ const hasValidDailyRewardValues = (valueMap) =>
       values.length > 0 &&
       values.every((item) => Number.isFinite(item)),
   );
+
+const hasValidSurpriseGiftConfig = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const amount = Number(value.amount);
+  const cooldownSeconds = Number(value.cooldownSeconds);
+
+  return (
+    Number.isFinite(amount) &&
+    amount > 0 &&
+    Number.isInteger(cooldownSeconds) &&
+    cooldownSeconds >= 0
+  );
+};
 
 const globalSettingSchema = new mongoose.Schema(
   {
@@ -74,6 +91,21 @@ const globalSettingSchema = new mongoose.Schema(
         },
         message:
           "dailyRewardValues is required only for DAILY_REWARD_CONSTANTS and must contain numeric plan arrays.",
+      },
+    },
+    surpriseGiftConfig: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+      validate: {
+        validator(value) {
+          if (this.type === "SURPRISE_GIFT_CONFIG") {
+            return hasValidSurpriseGiftConfig(value);
+          }
+
+          return value === null || value === undefined;
+        },
+        message:
+          "surpriseGiftConfig is required only for SURPRISE_GIFT_CONFIG and must contain { amount > 0, cooldownSeconds >= 0 }.",
       },
     },
   },
