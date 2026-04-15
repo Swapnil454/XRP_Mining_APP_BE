@@ -13,19 +13,22 @@ const XRP_DECIMALS = 10;
 const FREE_SPEED = "1 KH/s";
 const SECONDS_PER_HOUR = 3600;
 const REFERRAL_REWARD_PERCENTAGE = 0.05;
+const DEFAULT_WALLET_BALANCE = "0.0000000000 XRP";
+const DEFAULT_MINING_RATE = "0.0032 XRP/hour";
 
 const roundToXrpPrecision = (value) => Number(Number(value).toFixed(XRP_DECIMALS));
-
-const parseXrpAmount = (value) => {
-  const parsed = Number.parseFloat(String(value || "").replace(/[^\d.-]/g, ""));
-  return Number.isFinite(parsed) ? parsed : 0;
-};
-
-const formatXrpAmount = (value) =>
-  `${roundToXrpPrecision(value).toFixed(XRP_DECIMALS)} XRP`;
-
 const formatXrpHourlyRate = (value) =>
   `${roundToXrpPrecision(value).toFixed(XRP_DECIMALS)} XRP/hour`;
+const buildWalletAddress = (uid) => `xrp-${String(uid || "").slice(0, 12)}`;
+const buildWalletView = ({ uid, hourlyRate = null }) => ({
+  address: buildWalletAddress(uid),
+  balance: DEFAULT_WALLET_BALANCE,
+  miningRate:
+    typeof hourlyRate === "number" && Number.isFinite(hourlyRate)
+      ? formatXrpHourlyRate(hourlyRate)
+      : DEFAULT_MINING_RATE,
+  totalEarnings: DEFAULT_WALLET_BALANCE,
+});
 
 const toSeconds = (fromTime, toTime) =>
   Math.max(0, (toTime.getTime() - fromTime.getTime()) / 1000);
@@ -265,113 +268,23 @@ const buildRewardSnapshot = (reward, now = new Date()) => {
   };
 };
 
-const buildActivityEntry = (amount) => ({
-  amount: `+${roundToXrpPrecision(amount).toFixed(XRP_DECIMALS)} XRP`,
-  id: `mining-reward-${Date.now()}`,
-  timeLabel: "Just now",
-  title: "Mining Reward Claimed",
-});
-
-const buildReferralActivityEntry = (amount) => ({
-  amount: `+${roundToXrpPrecision(amount).toFixed(XRP_DECIMALS)} XRP`,
-  id: `referral-reward-${Date.now()}`,
-  timeLabel: "Just now",
-  title: "Referral Reward Claimed",
-});
-
-const setUserMiningRate = async ({ uid, hourlyRate, session = null }) => {
-  const query = User.findOne({ uid });
-
-  if (session) {
-    query.session(session);
-  }
-
-  const user = await query;
-
-  if (!user?.wallet) {
-    throw new ApiError(404, "User wallet not found for rewards update.");
-  }
-
-  user.wallet.miningRate = formatXrpHourlyRate(hourlyRate);
-  user.updatedAt = new Date().toISOString();
-
-  await user.save({ session });
-
-  return user.wallet.miningRate;
+const setUserMiningRate = async ({ hourlyRate }) => {
+  return formatXrpHourlyRate(hourlyRate);
 };
 
 const creditWalletForClaim = async ({
-  session,
   uid,
-  claimedAmount,
   miningRatePerHour,
 }) => {
-  const query = User.findOne({ uid });
-  query.session(session);
-
-  const user = await query;
-
-  if (!user?.wallet) {
-    throw new ApiError(404, "User wallet not found for rewards claim.");
-  }
-
-  const currentBalance = parseXrpAmount(user.wallet.balance);
-  const currentTotalEarnings = parseXrpAmount(user.wallet.totalEarnings);
-  const updatedBalance = roundToXrpPrecision(currentBalance + claimedAmount);
-  const updatedTotalEarnings = roundToXrpPrecision(currentTotalEarnings + claimedAmount);
-  const currentActivity = Array.isArray(user.activity) ? user.activity : [];
-
-  user.wallet.balance = formatXrpAmount(updatedBalance);
-  user.wallet.totalEarnings = formatXrpAmount(updatedTotalEarnings);
-  user.wallet.miningRate = formatXrpHourlyRate(miningRatePerHour);
-  user.activity = [buildActivityEntry(claimedAmount), ...currentActivity].slice(0, 50);
-  user.updatedAt = new Date().toISOString();
-
-  await user.save({ session });
-
-  return {
-    balance: user.wallet.balance,
-    totalEarnings: user.wallet.totalEarnings,
-    miningRate: user.wallet.miningRate,
-  };
+  return buildWalletView({
+    uid,
+    hourlyRate: miningRatePerHour,
+  });
 };
 
 const creditReferrerWalletForReferral = async ({
-  session,
-  referrerUid,
-  referralRewardAmount,
 }) => {
-  const query = User.findOne({ uid: referrerUid });
-  query.session(session);
-
-  const referrerUser = await query;
-
-  if (!referrerUser?.wallet) {
-    return null;
-  }
-
-  const currentBalance = parseXrpAmount(referrerUser.wallet.balance);
-  const currentTotalEarnings = parseXrpAmount(referrerUser.wallet.totalEarnings);
-  const updatedBalance = roundToXrpPrecision(currentBalance + referralRewardAmount);
-  const updatedTotalEarnings = roundToXrpPrecision(
-    currentTotalEarnings + referralRewardAmount,
-  );
-  const currentActivity = Array.isArray(referrerUser.activity) ? referrerUser.activity : [];
-
-  referrerUser.wallet.balance = formatXrpAmount(updatedBalance);
-  referrerUser.wallet.totalEarnings = formatXrpAmount(updatedTotalEarnings);
-  referrerUser.activity = [
-    buildReferralActivityEntry(referralRewardAmount),
-    ...currentActivity,
-  ].slice(0, 50);
-  referrerUser.updatedAt = new Date().toISOString();
-
-  await referrerUser.save({ session });
-
-  return {
-    balance: referrerUser.wallet.balance,
-    totalEarnings: referrerUser.wallet.totalEarnings,
-  };
+  return null;
 };
 
 const createReferralRewardForInviteeClaim = async ({
@@ -386,8 +299,8 @@ const createReferralRewardForInviteeClaim = async ({
   const inviteeUser = await inviteeUserQuery;
 
   const referrerEmail =
-    typeof inviteeUser?.referralCode === "string"
-      ? inviteeUser.referralCode.trim().toLowerCase()
+    typeof inviteeUser?.referredBy === "string"
+      ? inviteeUser.referredBy.trim().toLowerCase()
       : "";
 
   if (!referrerEmail || referrerEmail === inviteeEmail) {
@@ -438,7 +351,7 @@ const createReferralRewardForInviteeClaim = async ({
 
   await creditReferrerWalletForReferral({
     session,
-    referrerUid: referrerUser.uid,
+    referrerEmail,
     referralRewardAmount,
   });
 
@@ -520,6 +433,7 @@ const startMining = async ({ uid, email, selectedHour, selectedMiningPower }) =>
       await reward.save({ session });
       await setUserMiningRate({
         uid,
+        email: resolvedEmail,
         hourlyRate: miningRatePerHour,
         session,
       });
@@ -612,6 +526,7 @@ const boostMining = async ({ uid, email, multiplier }) => {
       await activeReward.save({ session });
       await setUserMiningRate({
         uid,
+        email: resolvedEmail,
         hourlyRate: roundToXrpPrecision(activeReward.baseRate * parsedMultiplier),
         session,
       });
@@ -667,6 +582,7 @@ const claimMining = async ({ uid, email }) => {
       const wallet = await creditWalletForClaim({
         session,
         uid,
+        email: resolvedEmail,
         claimedAmount,
         miningRatePerHour,
       });

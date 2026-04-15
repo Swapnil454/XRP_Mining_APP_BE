@@ -47,7 +47,6 @@ const rewardSchema = new mongoose.Schema(
       required: true,
       trim: true,
       lowercase: true,
-      index: true,
     },
     multiplier: {
       type: Number,
