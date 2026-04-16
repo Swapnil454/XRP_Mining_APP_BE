@@ -284,60 +284,6 @@ const getMongoUserByEmail = async (email, { lean = true } = {}) => {
   return lean ? query.lean() : query;
 };
 
-const getAuthCredentialUser = async ({ uid, email }) => {
-  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
-  const normalizedEmail = normalizeEmail(email);
-
-  if (!normalizedUid && !normalizedEmail) {
-    return null;
-  }
-
-  const query =
-    normalizedUid && normalizedEmail
-      ? {
-          $or: [{ uid: normalizedUid }, { email: normalizedEmail }],
-        }
-      : normalizedUid
-        ? { uid: normalizedUid }
-        : { email: normalizedEmail };
-
-  return User.findOne(query)
-    .select("+passwordHash uid email accountType passwordHash")
-    .lean();
-};
-
-const setPasswordHashByUid = async ({ uid, passwordHash }) => {
-  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
-  const normalizedPasswordHash =
-    typeof passwordHash === "string" ? passwordHash.trim() : "";
-
-  if (!normalizedUid) {
-    throw new ApiError(400, "uid is required to set password hash.");
-  }
-
-  if (!normalizedPasswordHash) {
-    throw new ApiError(400, "passwordHash is required to set password hash.");
-  }
-
-  const updatedUser = await User.findOneAndUpdate(
-    { uid: normalizedUid },
-    { $set: { passwordHash: normalizedPasswordHash } },
-    {
-      new: true,
-      runValidators: true,
-    },
-  )
-    .select("uid")
-    .lean();
-
-  if (!updatedUser) {
-    throw new ApiError(
-      500,
-      "Unable to set password hash because user profile was not found in MongoDB.",
-    );
-  }
-};
-
 const getFirestoreUserByUid = async (uid) => {
   if (!uid) {
     return null;
@@ -552,9 +498,7 @@ const deleteUserRecord = async (uid) => {
 
 export const userService = {
   deleteUserRecord,
-  getAuthCredentialUser,
   getUserByUid,
-  setPasswordHashByUid,
   updateProfile,
   upsertUserProfile,
 };
