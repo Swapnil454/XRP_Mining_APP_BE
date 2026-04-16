@@ -2,16 +2,19 @@ import { referralRewardService } from "../services/referralReward.service.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 const history = asyncHandler(async (req, res) => {
-  const rewards = await referralRewardService.getReferralHistory({
+  const result = await referralRewardService.getReferralHistory({
     uid: req.user?.uid,
     email: req.user?.email,
+    page: req.query.page,
+    limit: req.query.limit,
   });
 
   res.status(200).json({
     success: true,
     message: "Referral reward history fetched successfully.",
     data: {
-      rewards,
+      rewards: result.items,
+      pagination: result.pagination,
     },
   });
 });

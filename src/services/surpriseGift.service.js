@@ -1,6 +1,7 @@
 import GlobalSetting from "../models/globalSetting.model.js";
 import SurpriseGift from "../models/surpriseGift.model.js";
 import { ApiError } from "../utils/ApiError.js";
+import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
 import { userService } from "./user.service.js";
 
 const SURPRISE_GIFT_CONFIG_TYPE = "SURPRISE_GIFT_CONFIG";
@@ -167,10 +168,28 @@ const getSurpriseGiftStatus = async ({ uid, email }) => {
   });
 };
 
-const getMySurpriseGifts = async ({ uid, email }) => {
+const getMySurpriseGifts = async ({ uid, email, page, limit }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
+  const paginationInput = parsePaginationQuery({ page, limit });
+  const match = { email: resolvedEmail };
 
-  return SurpriseGift.find({ email: resolvedEmail }).sort({ claimedAt: -1 }).lean();
+  const [totalItems, surpriseGifts] = await Promise.all([
+    SurpriseGift.countDocuments(match),
+    SurpriseGift.find(match)
+      .sort({ claimedAt: -1 })
+      .skip(paginationInput.skip)
+      .limit(paginationInput.limit)
+      .lean(),
+  ]);
+
+  return {
+    items: surpriseGifts,
+    pagination: buildPagination({
+      page: paginationInput.page,
+      limit: paginationInput.limit,
+      totalItems,
+    }),
+  };
 };
 
 export const surpriseGiftService = {

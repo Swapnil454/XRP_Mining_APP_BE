@@ -1,6 +1,7 @@
 import ReferralReward from "../models/referralReward.model.js";
 import { userService } from "./user.service.js";
 import { ApiError } from "../utils/ApiError.js";
+import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
 
 const resolveUserEmail = async ({ uid, email }) => {
   const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
@@ -22,10 +23,28 @@ const resolveUserEmail = async ({ uid, email }) => {
   throw new ApiError(400, "Unable to resolve user email for referral rewards.");
 };
 
-const getReferralHistory = async ({ uid, email }) => {
+const getReferralHistory = async ({ uid, email, page, limit }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
+  const paginationInput = parsePaginationQuery({ page, limit });
+  const match = { referrer: resolvedEmail };
 
-  return ReferralReward.find({ referrer: resolvedEmail }).sort({ createdAt: -1 }).lean();
+  const [totalItems, rewards] = await Promise.all([
+    ReferralReward.countDocuments(match),
+    ReferralReward.find(match)
+      .sort({ createdAt: -1 })
+      .skip(paginationInput.skip)
+      .limit(paginationInput.limit)
+      .lean(),
+  ]);
+
+  return {
+    items: rewards,
+    pagination: buildPagination({
+      page: paginationInput.page,
+      limit: paginationInput.limit,
+      totalItems,
+    }),
+  };
 };
 
 const getReferralSummary = async ({ uid, email }) => {

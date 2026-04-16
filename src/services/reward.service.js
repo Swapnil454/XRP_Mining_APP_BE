@@ -4,6 +4,7 @@ import ReferralReward from "../models/referralReward.model.js";
 import Reward from "../models/reward.model.js";
 import User from "../models/user.model.js";
 import { ApiError } from "../utils/ApiError.js";
+import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
 import { loadDollarRateConfig } from "./rateConfig.service.js";
 import { userService } from "./user.service.js";
 
@@ -608,10 +609,28 @@ const claimMining = async ({ uid, email }) => {
   }
 };
 
-const getRewardHistory = async ({ uid, email }) => {
+const getRewardHistory = async ({ uid, email, page, limit }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
+  const paginationInput = parsePaginationQuery({ page, limit });
+  const match = { email: resolvedEmail };
 
-  return Reward.find({ email: resolvedEmail }).sort({ createdAt: -1 }).lean();
+  const [totalItems, rewards] = await Promise.all([
+    Reward.countDocuments(match),
+    Reward.find(match)
+      .sort({ createdAt: -1 })
+      .skip(paginationInput.skip)
+      .limit(paginationInput.limit)
+      .lean(),
+  ]);
+
+  return {
+    items: rewards,
+    pagination: buildPagination({
+      page: paginationInput.page,
+      limit: paginationInput.limit,
+      totalItems,
+    }),
+  };
 };
 
 export const rewardService = {

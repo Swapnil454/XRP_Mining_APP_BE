@@ -1,6 +1,7 @@
 import DailyReward from "../models/dailyReward.model.js";
 import GlobalSetting from "../models/globalSetting.model.js";
 import { ApiError } from "../utils/ApiError.js";
+import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
 import { loadDollarRateConfig } from "./rateConfig.service.js";
 import { userService } from "./user.service.js";
 
@@ -141,10 +142,28 @@ const claimDailyReward = async ({ uid, email, day, plan = DEFAULT_PLAN }) => {
   };
 };
 
-const getMyDailyRewards = async ({ uid, email }) => {
+const getMyDailyRewards = async ({ uid, email, page, limit }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
+  const paginationInput = parsePaginationQuery({ page, limit });
+  const match = { email: resolvedEmail };
 
-  return DailyReward.find({ email: resolvedEmail }).sort({ claimedAt: -1 }).lean();
+  const [totalItems, rewards] = await Promise.all([
+    DailyReward.countDocuments(match),
+    DailyReward.find(match)
+      .sort({ claimedAt: -1 })
+      .skip(paginationInput.skip)
+      .limit(paginationInput.limit)
+      .lean(),
+  ]);
+
+  return {
+    items: rewards,
+    pagination: buildPagination({
+      page: paginationInput.page,
+      limit: paginationInput.limit,
+      totalItems,
+    }),
+  };
 };
 
 const getDailyRewardConfig = async ({ plan = DEFAULT_PLAN } = {}) => {

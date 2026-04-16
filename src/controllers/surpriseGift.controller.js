@@ -30,16 +30,19 @@ const status = asyncHandler(async (req, res) => {
 });
 
 const mine = asyncHandler(async (req, res) => {
-  const surpriseGifts = await surpriseGiftService.getMySurpriseGifts({
+  const result = await surpriseGiftService.getMySurpriseGifts({
     uid: req.user?.uid,
     email: req.user?.email,
+    page: req.query.page,
+    limit: req.query.limit,
   });
 
   res.status(200).json({
     success: true,
     message: "Surprise gift history fetched successfully.",
     data: {
-      surpriseGifts,
+      surpriseGifts: result.items,
+      pagination: result.pagination,
     },
   });
 });

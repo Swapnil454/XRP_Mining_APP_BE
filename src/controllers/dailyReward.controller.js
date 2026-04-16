@@ -19,16 +19,19 @@ const claim = asyncHandler(async (req, res) => {
 });
 
 const mine = asyncHandler(async (req, res) => {
-  const rewards = await dailyRewardService.getMyDailyRewards({
+  const result = await dailyRewardService.getMyDailyRewards({
     uid: req.user?.uid,
     email: req.user?.email,
+    page: req.query.page,
+    limit: req.query.limit,
   });
 
   res.status(200).json({
     success: true,
     message: "Daily rewards fetched successfully.",
     data: {
-      rewards,
+      rewards: result.items,
+      pagination: result.pagination,
     },
   });
 });

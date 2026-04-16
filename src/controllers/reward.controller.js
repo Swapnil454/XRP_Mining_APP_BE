@@ -65,16 +65,19 @@ const claim = asyncHandler(async (req, res) => {
 });
 
 const history = asyncHandler(async (req, res) => {
-  const rewards = await rewardService.getRewardHistory({
+  const result = await rewardService.getRewardHistory({
     uid: req.user?.uid,
     email: req.user?.email,
+    page: req.query.page,
+    limit: req.query.limit,
   });
 
   res.status(200).json({
     success: true,
     message: "Reward history fetched successfully.",
     data: {
-      rewards,
+      rewards: result.items,
+      pagination: result.pagination,
     },
   });
 });
