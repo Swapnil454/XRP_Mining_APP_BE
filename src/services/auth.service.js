@@ -77,6 +77,14 @@ const getAuthenticatedUser = async (uid) => {
   });
 };
 
+const updateAuthenticatedUserProfile = async ({ uid, name, imageFile }) => {
+  return userService.updateProfile({
+    uid,
+    name,
+    imageFile,
+  });
+};
+
 const deleteUser = async (uid) => {
   try {
     await auth.deleteUser(uid);
@@ -93,5 +101,6 @@ export const authService = {
   registerUser,
   loginUser,
   getAuthenticatedUser,
+  updateAuthenticatedUserProfile,
   deleteUser,
 };

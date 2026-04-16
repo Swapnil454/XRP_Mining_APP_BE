@@ -37,6 +37,22 @@ const me = asyncHandler(async (req, res) => {
   });
 });
 
+const updateMe = asyncHandler(async (req, res) => {
+  const user = await authService.updateAuthenticatedUserProfile({
+    uid: req.user?.uid,
+    name: req.body?.name,
+    imageFile: req.file,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "User profile updated successfully.",
+    data: {
+      user,
+    },
+  });
+});
+
 const deleteAccount = asyncHandler(async (req, res) => {
   await authService.deleteUser(req.user.uid);
 
@@ -50,5 +66,6 @@ export const authController = {
   register,
   login,
   me,
+  updateMe,
   deleteAccount,
 };

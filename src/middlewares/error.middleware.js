@@ -6,7 +6,10 @@ export const notFoundHandler = (req, res, _next) => {
 };
 
 export const errorHandler = (error, _req, res, _next) => {
-  const statusCode = error.statusCode || 500;
+  const statusCode =
+    error.statusCode ||
+    error.http_code ||
+    (error.name === "MulterError" ? 400 : 500);
 
   res.status(statusCode).json({
     success: false,

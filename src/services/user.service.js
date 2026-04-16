@@ -1,8 +1,10 @@
 import { randomUUID } from "crypto";
 
+import cloudinary from "../config/cloudinary.js";
 import env from "../config/env.js";
 import { db } from "../config/firebaseAdmin.js";
 import User from "../models/user.model.js";
+import { ApiError } from "../utils/ApiError.js";
 
 const usersCollection = db.collection(env.firestoreUsersCollection);
 
@@ -62,12 +64,26 @@ const resolveAccountType = ({ providerIds, existingAccountType }) => {
   return existingAccountType || "email";
 };
 
-const resolveUserName = ({ fullName, displayName, existingName, email }) =>
-  fullName ||
-  displayName ||
-  existingName ||
-  (email ? email.split("@")[0] : "") ||
-  "Mining Account";
+const resolveUserName = ({ fullName, displayName, existingName, email }) => {
+  const normalizedFullName =
+    typeof fullName === "string" && fullName.trim() ? fullName.trim() : "";
+  const normalizedExistingName =
+    typeof existingName === "string" && existingName.trim()
+      ? existingName.trim()
+      : "";
+  const normalizedDisplayName =
+    typeof displayName === "string" && displayName.trim()
+      ? displayName.trim()
+      : "";
+
+  return (
+    normalizedFullName ||
+    normalizedExistingName ||
+    normalizedDisplayName ||
+    (email ? email.split("@")[0] : "") ||
+    "Mining Account"
+  );
+};
 
 const buildWalletAddress = (uid) => `xrp-${String(uid || "").slice(0, 12)}`;
 
@@ -77,6 +93,85 @@ const buildWalletView = ({ uid, miningRate = DEFAULT_MINING_RATE }) => ({
   miningRate,
   totalEarnings: DEFAULT_WALLET_BALANCE,
 });
+
+const resolveUploadedImageUrl = (imageFile) => {
+  if (!imageFile || typeof imageFile !== "object") {
+    return null;
+  }
+
+  const fileUrlCandidates = [imageFile.path, imageFile.secure_url, imageFile.url];
+
+  for (const candidate of fileUrlCandidates) {
+    if (typeof candidate === "string" && candidate.trim()) {
+      return candidate.trim();
+    }
+  }
+
+  return null;
+};
+
+const getCloudinaryPublicIdFromUrl = (imageUrl) => {
+  if (typeof imageUrl !== "string" || !imageUrl.trim()) {
+    return null;
+  }
+
+  let parsedUrl;
+
+  try {
+    parsedUrl = new URL(imageUrl);
+  } catch {
+    return null;
+  }
+
+  if (!parsedUrl.hostname.includes("res.cloudinary.com")) {
+    return null;
+  }
+
+  const uploadMarker = "/upload/";
+  const uploadIndex = parsedUrl.pathname.indexOf(uploadMarker);
+
+  if (uploadIndex < 0) {
+    return null;
+  }
+
+  const postUploadPath = parsedUrl.pathname.slice(uploadIndex + uploadMarker.length);
+  const rawSegments = postUploadPath.split("/").filter(Boolean);
+
+  if (!rawSegments.length) {
+    return null;
+  }
+
+  const versionIndex = rawSegments.findIndex((segment) => /^v\d+$/.test(segment));
+  const relevantSegments =
+    versionIndex >= 0 ? rawSegments.slice(versionIndex + 1) : rawSegments;
+
+  if (!relevantSegments.length) {
+    return null;
+  }
+
+  const lastSegment = relevantSegments[relevantSegments.length - 1];
+  const extensionIndex = lastSegment.lastIndexOf(".");
+  const normalizedLastSegment =
+    extensionIndex > 0 ? lastSegment.slice(0, extensionIndex) : lastSegment;
+
+  relevantSegments[relevantSegments.length - 1] = normalizedLastSegment;
+
+  return decodeURIComponent(relevantSegments.join("/"));
+};
+
+const deleteCloudinaryAssetBestEffort = async (imageUrl) => {
+  const publicId = getCloudinaryPublicIdFromUrl(imageUrl);
+
+  if (!publicId) {
+    return;
+  }
+
+  try {
+    await cloudinary.uploader.destroy(publicId);
+  } catch (error) {
+    console.error("Failed to delete previous profile image from Cloudinary:", error);
+  }
+};
 
 const buildUserProfilePayload = ({
   existingUser,
@@ -109,7 +204,7 @@ const buildUserProfilePayload = ({
     bannedReason: existingUser?.bannedReason || "",
     deletedDate: existingUser?.deletedDate || null,
     createdDate: existingUser?.createdDate || new Date(),
-    imageUrl: photoURL || existingUser?.imageUrl || null,
+    imageUrl: existingUser?.imageUrl || photoURL || null,
     devices: Array.isArray(existingUser?.devices) ? existingUser.devices : [],
   };
 };
@@ -305,6 +400,88 @@ const upsertUserProfile = async (userInput) => {
   });
 };
 
+const updateProfile = async ({ uid, name, imageFile }) => {
+  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
+
+  if (!normalizedUid) {
+    throw new ApiError(400, "uid is required to update profile.");
+  }
+
+  const hasNameInput = typeof name === "string";
+  const normalizedName = hasNameInput ? name.trim() : "";
+  const uploadedImageUrl = resolveUploadedImageUrl(imageFile);
+
+  if (hasNameInput && (normalizedName.length < 2 || normalizedName.length > 50)) {
+    throw new ApiError(400, "name must be between 2 and 50 characters.");
+  }
+
+  if (!normalizedName && !uploadedImageUrl) {
+    throw new ApiError(
+      400,
+      "At least one field is required for profile update: name or image.",
+    );
+  }
+
+  const existingMongoUser = await getMongoUserByUid(normalizedUid, { lean: true });
+  const existingFirestoreUser = existingMongoUser
+    ? null
+    : await getFirestoreUserByUid(normalizedUid);
+  const existingUser = existingMongoUser || existingFirestoreUser;
+
+  if (!existingUser) {
+    throw new ApiError(404, "User profile not found.");
+  }
+
+  const previousImageUrl =
+    typeof existingUser.imageUrl === "string" && existingUser.imageUrl.trim()
+      ? existingUser.imageUrl.trim()
+      : null;
+
+  const updatedProfile = {
+    ...existingUser,
+    uid: normalizedUid,
+    name: normalizedName || existingUser.name,
+    imageUrl: uploadedImageUrl || existingUser.imageUrl || null,
+  };
+
+  let mongoUser = null;
+
+  try {
+    mongoUser = await User.findOneAndUpdate(
+      { uid: normalizedUid },
+      { $set: updatedProfile },
+      {
+        new: true,
+        runValidators: true,
+        upsert: true,
+        setDefaultsOnInsert: true,
+      },
+    );
+  } catch {
+    // Firestore remains as fallback persistence if MongoDB update fails.
+  }
+
+  try {
+    await usersCollection.doc(normalizedUid).set(buildFirestoreUserPayload(updatedProfile), {
+      merge: true,
+    });
+  } catch {
+    // Silent fallback to MongoDB response if Firestore update fails.
+  }
+
+  if (
+    uploadedImageUrl &&
+    previousImageUrl &&
+    previousImageUrl !== uploadedImageUrl
+  ) {
+    await deleteCloudinaryAssetBestEffort(previousImageUrl);
+  }
+
+  return mapUserProfileResponse({
+    user: mongoUser || updatedProfile,
+  });
+};
+
 const deleteUserRecord = async (uid) => {
   try {
     await User.findOneAndDelete({ uid });
@@ -322,5 +499,6 @@ const deleteUserRecord = async (uid) => {
 export const userService = {
   deleteUserRecord,
   getUserByUid,
+  updateProfile,
   upsertUserProfile,
 };
