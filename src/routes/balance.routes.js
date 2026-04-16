@@ -1,0 +1,10 @@
+import { Router } from "express";
+
+import { balanceController } from "../controllers/balance.controller.js";
+import { authenticate } from "../middlewares/auth.middleware.js";
+
+const router = Router();
+
+router.get("/summary", authenticate, balanceController.summary);
+
+export default router;
