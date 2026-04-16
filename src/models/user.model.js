@@ -69,6 +69,12 @@ const userSchema = new mongoose.Schema(
       trim: true,
       index: true,
     },
+    passwordHash: {
+      type: String,
+      default: null,
+      select: false,
+      trim: true,
+    },
     accountType: {
       type: String,
       default: "email",
