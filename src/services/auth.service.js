@@ -77,11 +77,12 @@ const getAuthenticatedUser = async (uid) => {
   });
 };
 
-const updateAuthenticatedUserProfile = async ({ uid, name, imageFile }) => {
+const updateAuthenticatedUserProfile = async ({ uid, name, imageFile, imageUrl }) => {
   return userService.updateProfile({
     uid,
     name,
     imageFile,
+    imageUrl,
   });
 };
 

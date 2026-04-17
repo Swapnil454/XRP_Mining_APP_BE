@@ -42,6 +42,7 @@ const updateMe = asyncHandler(async (req, res) => {
     uid: req.user?.uid,
     name: req.body?.name,
     imageFile: req.file,
+    imageUrl: req.body?.imageUrl,
   });
 
   res.status(200).json({

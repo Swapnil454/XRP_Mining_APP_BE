@@ -234,9 +234,9 @@ const mapUserProfileResponse = ({
   emailVerified = false,
 }) => {
   const resolvedName =
+    user?.name ||
     fullName ||
     displayName ||
-    user?.name ||
     (user?.email ? user.email.split("@")[0] : "") ||
     "Mining Account";
   const createdAt = toIsoString(user?.createdAt) || new Date().toISOString();
@@ -247,7 +247,7 @@ const mapUserProfileResponse = ({
       : user?.accountType === "google"
         ? ["google.com"]
         : ["password"];
-  const resolvedPhoto = photoURL || user?.imageUrl || null;
+  const resolvedPhoto = user?.imageUrl || photoURL || null;
 
   return {
     uid: user?.uid || null,
@@ -400,7 +400,7 @@ const upsertUserProfile = async (userInput) => {
   });
 };
 
-const updateProfile = async ({ uid, name, imageFile }) => {
+const updateProfile = async ({ uid, name, imageFile, imageUrl }) => {
   const normalizedUid = typeof uid === "string" ? uid.trim() : "";
 
   if (!normalizedUid) {
@@ -410,12 +410,14 @@ const updateProfile = async ({ uid, name, imageFile }) => {
   const hasNameInput = typeof name === "string";
   const normalizedName = hasNameInput ? name.trim() : "";
   const uploadedImageUrl = resolveUploadedImageUrl(imageFile);
+  const normalizedImageUrl =
+    typeof imageUrl === "string" && imageUrl.trim() ? imageUrl.trim() : "";
 
   if (hasNameInput && (normalizedName.length < 2 || normalizedName.length > 50)) {
     throw new ApiError(400, "name must be between 2 and 50 characters.");
   }
 
-  if (!normalizedName && !uploadedImageUrl) {
+  if (!normalizedName && !uploadedImageUrl && !normalizedImageUrl) {
     throw new ApiError(
       400,
       "At least one field is required for profile update: name or image.",
@@ -441,7 +443,7 @@ const updateProfile = async ({ uid, name, imageFile }) => {
     ...existingUser,
     uid: normalizedUid,
     name: normalizedName || existingUser.name,
-    imageUrl: uploadedImageUrl || existingUser.imageUrl || null,
+    imageUrl: uploadedImageUrl || normalizedImageUrl || existingUser.imageUrl || null,
   };
 
   let mongoUser = null;
@@ -470,9 +472,9 @@ const updateProfile = async ({ uid, name, imageFile }) => {
   }
 
   if (
-    uploadedImageUrl &&
+    (uploadedImageUrl || normalizedImageUrl) &&
     previousImageUrl &&
-    previousImageUrl !== uploadedImageUrl
+    previousImageUrl !== (uploadedImageUrl || normalizedImageUrl)
   ) {
     await deleteCloudinaryAssetBestEffort(previousImageUrl);
   }
