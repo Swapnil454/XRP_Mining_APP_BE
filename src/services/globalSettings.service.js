@@ -1,0 +1,107 @@
+import GlobalSetting from "../models/globalSetting.model.js";
+
+const DEFAULT_GLOBAL_SETTING_CREATED_AT = new Date("2025-10-17T00:00:00.000Z");
+const defaultDailyRewardValues = {
+  Free: [0.0012, 0.001533, 0.0018667, 0.002, 0.0025333, 0.0030667, 0.0032],
+};
+const defaultSurpriseGiftConfig = {
+  amount: 0.00002451,
+  cooldownSeconds: 60,
+};
+
+const seedGlobalSettings = async () => {
+  await GlobalSetting.findOneAndUpdate(
+    { type: "BASE_DOLLAR_VALUE" },
+    {
+      $set: {
+        type: "BASE_DOLLAR_VALUE",
+        value: 0.002,
+      },
+      $setOnInsert: {
+        createdAt: DEFAULT_GLOBAL_SETTING_CREATED_AT,
+      },
+      $unset: {
+        title: 1,
+        dailyRewardValues: 1,
+      },
+    },
+    {
+      upsert: true,
+      new: true,
+      setDefaultsOnInsert: true,
+    },
+  );
+
+  await GlobalSetting.findOneAndUpdate(
+    { type: "XRP_DOLLAR_VALUE" },
+    {
+      $set: {
+        type: "XRP_DOLLAR_VALUE",
+        value: 1.36,
+      },
+      $setOnInsert: {
+        createdAt: DEFAULT_GLOBAL_SETTING_CREATED_AT,
+      },
+      $unset: {
+        title: 1,
+        dailyRewardValues: 1,
+      },
+    },
+    {
+      upsert: true,
+      new: true,
+      setDefaultsOnInsert: true,
+    },
+  );
+
+  await GlobalSetting.findOneAndUpdate(
+    { type: "DAILY_REWARD_CONSTANTS" },
+    {
+      $set: {
+        type: "DAILY_REWARD_CONSTANTS",
+        title: "DailyRewardsConstantValues",
+        dailyRewardValues: defaultDailyRewardValues,
+      },
+      $setOnInsert: {
+        createdAt: DEFAULT_GLOBAL_SETTING_CREATED_AT,
+      },
+      $unset: {
+        value: 1,
+      },
+    },
+    {
+      upsert: true,
+      new: true,
+      setDefaultsOnInsert: true,
+    },
+  );
+
+  await GlobalSetting.findOneAndUpdate(
+    { type: "SURPRISE_GIFT_CONFIG" },
+    {
+      $set: {
+        type: "SURPRISE_GIFT_CONFIG",
+        surpriseGiftConfig: defaultSurpriseGiftConfig,
+      },
+      $setOnInsert: {
+        createdAt: DEFAULT_GLOBAL_SETTING_CREATED_AT,
+      },
+      $unset: {
+        value: 1,
+        title: 1,
+        dailyRewardValues: 1,
+      },
+    },
+    {
+      upsert: true,
+      new: true,
+      setDefaultsOnInsert: true,
+    },
+  );
+
+  await GlobalSetting.deleteOne({ type: "RATE_VALUE" });
+};
+
+export const globalSettingsService = {
+  seedGlobalSettings,
+};

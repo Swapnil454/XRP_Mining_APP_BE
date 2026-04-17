@@ -1,55 +1,42 @@
 import mongoose from "mongoose";
 
-const activitySchema = new mongoose.Schema(
+const deviceSchema = new mongoose.Schema(
   {
-    amount: {
-      type: String,
-      default: "+0.0000000000 XRP",
-      trim: true,
-    },
-    id: {
+    deviceId: {
       type: String,
       required: true,
       trim: true,
     },
-    timeLabel: {
+    deviceName: {
       type: String,
-      default: "Just now",
+      default: null,
       trim: true,
     },
-    title: {
+    model: {
       type: String,
-      default: "Welcome Bonus",
+      default: null,
       trim: true,
     },
-  },
-  { _id: false },
-);
-
-const walletSchema = new mongoose.Schema(
-  {
-    address: {
+    brand: {
       type: String,
-      required: true,
+      default: null,
       trim: true,
     },
-    balance: {
+    systemVersion: {
       type: String,
-      default: "0.0000000000 XRP",
+      default: null,
       trim: true,
     },
-    miningRate: {
-      type: String,
-      default: "0.0032 XRP/hour",
-      trim: true,
+    isActive: {
+      type: Boolean,
+      default: true,
     },
-    totalEarnings: {
-      type: String,
-      default: "0.0000000000 XRP",
-      trim: true,
+    lastSeen: {
+      type: Date,
+      default: Date.now,
     },
   },
-  { _id: false },
+  { _id: true },
 );
 
 const userSchema = new mongoose.Schema(
@@ -58,67 +45,78 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       unique: true,
-      index: true,
       trim: true,
+      index: true,
     },
     email: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      lowercase: true,
+      index: true,
+    },
+    name: {
+      type: String,
+      required: true,
+      default: "",
+      trim: true,
+    },
+    walletId: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+      index: true,
+    },
+    accountType: {
+      type: String,
+      default: "email",
+      trim: true,
+    },
+    referredBy: {
       type: String,
       default: null,
       trim: true,
       lowercase: true,
     },
-    fullName: {
+    status: {
       type: String,
-      required: true,
+      default: "active",
+      trim: true,
+      enum: ["active", "banned", "deleted"],
+    },
+    bannedDate: {
+      type: Date,
+      default: null,
+    },
+    bannedReason: {
+      type: String,
+      default: "",
       trim: true,
     },
-    displayName: {
+    deletedDate: {
+      type: Date,
+      default: null,
+    },
+    createdDate: {
+      type: Date,
+      default: Date.now,
+      required: true,
+    },
+    imageUrl: {
       type: String,
       default: null,
       trim: true,
     },
-    referralCode: {
-      type: String,
-      default: null,
-      trim: true,
-    },
-    emailVerified: {
-      type: Boolean,
-      default: false,
-    },
-    photoURL: {
-      type: String,
-      default: null,
-      trim: true,
-    },
-    providerIds: {
-      type: [String],
-      default: ["password"],
-    },
-    createdAt: {
-      type: String,
-      required: true,
-    },
-    updatedAt: {
-      type: String,
-      required: true,
-    },
-    lastLoginAt: {
-      type: String,
-      required: true,
-    },
-    wallet: {
-      type: walletSchema,
-      required: true,
-    },
-    activity: {
-      type: [activitySchema],
+    devices: {
+      type: [deviceSchema],
       default: [],
     },
   },
   {
     collection: "users",
-    versionKey: false,
+    timestamps: true,
   },
 );
 
