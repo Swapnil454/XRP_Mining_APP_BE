@@ -8,6 +8,8 @@ import { userService } from "./user.service.js";
 const DAILY_REWARD_CONSTANTS_TYPE = "DAILY_REWARD_CONSTANTS";
 const DEFAULT_PLAN = "Free";
 const XRP_DECIMALS = 10;
+const DAILY_REWARD_CYCLE_DAYS = 7;
+const ONE_DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 const normalizePlanValues = (dailyRewardValues, plan) => {
   if (!dailyRewardValues) {
@@ -83,6 +85,89 @@ const loadDailyRewardInputs = async (plan) => {
 const toXrpAmount = (usdAmount, xrpDollarValue) =>
   Number((usdAmount / xrpDollarValue).toFixed(XRP_DECIMALS));
 
+const toValidDate = (value) => {
+  const parsed = value instanceof Date ? value : new Date(value);
+
+  if (!(parsed instanceof Date) || Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+
+  return parsed;
+};
+
+const buildClaimState = ({ latestClaim, cycleDays, now = new Date() }) => {
+  const normalizedNow = toValidDate(now) || new Date();
+  const normalizedCycleDays =
+    Number.isInteger(cycleDays) && cycleDays > 0 ? cycleDays : DAILY_REWARD_CYCLE_DAYS;
+
+  if (!latestClaim) {
+    return {
+      currentStreak: 0,
+      nextClaimDay: 1,
+      lastClaimAt: null,
+      claimedDaysInCurrentCycle: [],
+      isInCooldownWindow: false,
+      canClaimNow: true,
+      hasMissedWindow: false,
+      completedCycle: false,
+    };
+  }
+
+  const claimedAt = toValidDate(latestClaim.claimedAt);
+
+  if (!claimedAt) {
+    return {
+      currentStreak: 0,
+      nextClaimDay: 1,
+      lastClaimAt: null,
+      claimedDaysInCurrentCycle: [],
+      isInCooldownWindow: false,
+      canClaimNow: true,
+      hasMissedWindow: false,
+      completedCycle: false,
+    };
+  }
+
+  const elapsedMs = normalizedNow.getTime() - claimedAt.getTime();
+  const elapsedSafe = Math.max(0, elapsedMs);
+  const hasMissedWindow = elapsedSafe > ONE_DAY_IN_MS;
+  const isInCooldownWindow = elapsedSafe < ONE_DAY_IN_MS;
+  const canClaimNow = !isInCooldownWindow;
+
+  if (hasMissedWindow) {
+    return {
+      currentStreak: 0,
+      nextClaimDay: 1,
+      lastClaimAt: claimedAt,
+      claimedDaysInCurrentCycle: [],
+      isInCooldownWindow,
+      canClaimNow,
+      hasMissedWindow,
+      completedCycle: false,
+    };
+  }
+
+  const latestDay = Number(latestClaim.day);
+  const boundedCurrentStreak = Number.isInteger(latestDay)
+    ? Math.min(Math.max(latestDay, 1), normalizedCycleDays)
+    : 0;
+  const completedCycle = boundedCurrentStreak === normalizedCycleDays;
+  const nextClaimDay = completedCycle ? 1 : boundedCurrentStreak + 1;
+  const claimedDaysInCurrentCycle =
+    boundedCurrentStreak > 0 ? Array.from({ length: boundedCurrentStreak }, (_, index) => index + 1) : [];
+
+  return {
+    currentStreak: boundedCurrentStreak,
+    nextClaimDay,
+    lastClaimAt: claimedAt,
+    claimedDaysInCurrentCycle,
+    isInCooldownWindow,
+    canClaimNow,
+    hasMissedWindow,
+    completedCycle,
+  };
+};
+
 const claimDailyReward = async ({ uid, email, day, plan = DEFAULT_PLAN }) => {
   const parsedDay = Number(day);
 
@@ -103,17 +188,31 @@ const claimDailyReward = async ({ uid, email, day, plan = DEFAULT_PLAN }) => {
     );
   }
 
-  const activeClaim = await DailyReward.findOne({
+  const latestClaim = await DailyReward.findOne({
     email: resolvedEmail,
-    day: parsedDay,
     status: "claimed",
-    isActive: true,
+  })
+    .sort({ claimedAt: -1, createdAt: -1 })
+    .lean();
+
+  const claimState = buildClaimState({
+    latestClaim,
+    cycleDays: rewardInputs.planValues.length,
   });
 
-  if (activeClaim) {
+  if (!claimState.canClaimNow && claimState.lastClaimAt) {
+    const nextClaimAt = new Date(claimState.lastClaimAt.getTime() + ONE_DAY_IN_MS);
+
     throw new ApiError(
       409,
-      `Daily reward for day ${parsedDay} is already claimed and active for ${resolvedEmail}.`,
+      `Daily reward already claimed in the last 24 hours. Next claim is available after ${nextClaimAt.toISOString()}.`,
+    );
+  }
+
+  if (parsedDay !== claimState.nextClaimDay) {
+    throw new ApiError(
+      400,
+      `Invalid claim day. Expected day ${claimState.nextClaimDay}, received day ${parsedDay}.`,
     );
   }
 
@@ -166,20 +265,46 @@ const getMyDailyRewards = async ({ uid, email, page, limit }) => {
   };
 };
 
-const getDailyRewardConfig = async ({ plan = DEFAULT_PLAN } = {}) => {
+const getDailyRewardConfig = async ({ uid, email, plan = DEFAULT_PLAN } = {}) => {
   const resolvedPlan = typeof plan === "string" && plan.trim() ? plan.trim() : DEFAULT_PLAN;
   const rewardInputs = await loadDailyRewardInputs(resolvedPlan);
+  const cycleDays = rewardInputs.planValues.length;
+  const resolvedEmail = await resolveUserEmail({ uid, email });
 
-  const rewards = rewardInputs.planValues.map((usdAmount, index) => ({
-    day: index + 1,
-    usdAmount,
-    xrpAmount: toXrpAmount(usdAmount, rewardInputs.xrpDollarValue),
-  }));
+  const latestClaim = await DailyReward.findOne({
+    email: resolvedEmail,
+    status: "claimed",
+  })
+    .sort({ claimedAt: -1, createdAt: -1 })
+    .lean();
+
+  const claimState = buildClaimState({
+    latestClaim,
+    cycleDays,
+  });
+
+  const rewards = rewardInputs.planValues.map((usdAmount, index) => {
+    const dayNumber = index + 1;
+    const isClaimedInCurrentCycle = claimState.claimedDaysInCurrentCycle.includes(dayNumber);
+    const isUnlocked = claimState.canClaimNow && dayNumber === claimState.nextClaimDay;
+
+    return {
+      day: dayNumber,
+      usdAmount,
+      xrpAmount: toXrpAmount(usdAmount, rewardInputs.xrpDollarValue),
+      isLocked: !isUnlocked,
+      isUnlocked,
+      isClaimedInCurrentCycle,
+    };
+  });
 
   return {
     plan: resolvedPlan,
     rateValue: rewardInputs.xrpDollarValue,
     xrpDollarValue: rewardInputs.xrpDollarValue,
+    currentStreak: claimState.currentStreak,
+    nextClaimDay: claimState.nextClaimDay,
+    lastClaimAt: claimState.lastClaimAt,
     rewards,
   };
 };

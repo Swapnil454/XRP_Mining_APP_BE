@@ -38,6 +38,8 @@ const mine = asyncHandler(async (req, res) => {
 
 const config = asyncHandler(async (req, res) => {
   const rewardConfig = await dailyRewardService.getDailyRewardConfig({
+    uid: req.user?.uid,
+    email: req.user?.email,
     plan: req.query.plan,
   });
 
