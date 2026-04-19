@@ -69,7 +69,7 @@ const getBalanceSummary = async ({ uid, email }) => {
     ),
     aggregateTotal(
       Reward,
-      { email: resolvedEmail, status: "claimed", isActive: true },
+      { email: resolvedEmail, status: "claimed" },
       "totalEarned",
     ),
     aggregateTotal(

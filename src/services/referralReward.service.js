@@ -1,10 +1,12 @@
 import ReferralReward from "../models/referralReward.model.js";
+import User from "../models/user.model.js";
 import { userService } from "./user.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
 
 const resolveUserEmail = async ({ uid, email }) => {
-  const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
+  const normalizedEmail =
+    typeof email === "string" ? email.trim().toLowerCase() : "";
 
   if (normalizedEmail) {
     return normalizedEmail;
@@ -13,7 +15,9 @@ const resolveUserEmail = async ({ uid, email }) => {
   if (uid) {
     const userProfile = await userService.getUserByUid(uid);
     const profileEmail =
-      typeof userProfile?.email === "string" ? userProfile.email.trim().toLowerCase() : "";
+      typeof userProfile?.email === "string"
+        ? userProfile.email.trim().toLowerCase()
+        : "";
 
     if (profileEmail) {
       return profileEmail;
@@ -26,7 +30,7 @@ const resolveUserEmail = async ({ uid, email }) => {
 const getReferralHistory = async ({ uid, email, page, limit }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
   const paginationInput = parsePaginationQuery({ page, limit });
-  const match = { referrer: resolvedEmail };
+  const match = { referrer: resolvedEmail, status: "claimed", isActive: true };
 
   const [totalItems, rewards] = await Promise.all([
     ReferralReward.countDocuments(match),
@@ -54,6 +58,8 @@ const getReferralSummary = async ({ uid, email }) => {
     {
       $match: {
         referrer: resolvedEmail,
+        status: "claimed",
+        isActive: true,
       },
     },
     {
@@ -88,7 +94,42 @@ const getReferralSummary = async ({ uid, email }) => {
   return summaryData[0];
 };
 
+const getMyInvitees = async ({ uid, email, page, limit }) => {
+  const resolvedEmail = await resolveUserEmail({ uid, email });
+  const paginationInput = parsePaginationQuery({ page, limit });
+  const match = {
+    referredBy: resolvedEmail,
+  };
+
+  const [totalItems, invitees] = await Promise.all([
+    User.countDocuments(match),
+    User.find(match)
+      .sort({ createdDate: -1, createdAt: -1 })
+      .skip(paginationInput.skip)
+      .limit(paginationInput.limit)
+      .select({
+        uid: 1,
+        email: 1,
+        name: 1,
+        imageUrl: 1,
+        status: 1,
+        createdDate: 1,
+      })
+      .lean(),
+  ]);
+
+  return {
+    items: invitees,
+    pagination: buildPagination({
+      page: paginationInput.page,
+      limit: paginationInput.limit,
+      totalItems,
+    }),
+  };
+};
+
 export const referralRewardService = {
   getReferralHistory,
+  getMyInvitees,
   getReferralSummary,
 };

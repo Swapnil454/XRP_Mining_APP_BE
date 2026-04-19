@@ -32,17 +32,100 @@ const mapProviderIds = (userRecord) =>
     .map((provider) => provider.providerId)
     .filter(Boolean);
 
+const normalizeReferralCode = (referralCode) => {
+  if (typeof referralCode !== "string") {
+    return "";
+  }
+
+  const normalizedReferralCode = referralCode.trim().toLowerCase();
+  return normalizedReferralCode;
+};
+
+const validateReferralAssignment = async ({
+  userEmail,
+  referralCode,
+  existingReferralCode,
+}) => {
+  const normalizedReferralCode = normalizeReferralCode(referralCode);
+  const normalizedUserEmail = normalizeReferralCode(userEmail);
+  const normalizedExistingReferralCode =
+    normalizeReferralCode(existingReferralCode);
+
+  if (!normalizedReferralCode) {
+    return {
+      isIdempotent: false,
+      normalizedReferralCode: "",
+    };
+  }
+
+  if (normalizedExistingReferralCode) {
+    if (normalizedExistingReferralCode === normalizedReferralCode) {
+      return {
+        isIdempotent: true,
+        normalizedReferralCode,
+      };
+    }
+
+    throw new ApiError(
+      409,
+      "Referral code is already set and cannot be changed.",
+    );
+  }
+
+  if (!normalizedUserEmail) {
+    throw new ApiError(
+      400,
+      "Unable to resolve user email for referral assignment.",
+    );
+  }
+
+  if (normalizedUserEmail === normalizedReferralCode) {
+    throw new ApiError(400, "You cannot apply your own referral code.");
+  }
+
+  const referrerUser = await userService.getMongoUserByEmail(
+    normalizedReferralCode,
+  );
+  if (!referrerUser) {
+    throw new ApiError(404, "Referral code does not exist.");
+  }
+
+  const normalizedReferrerReferral = normalizeReferralCode(
+    referrerUser.referredBy,
+  );
+  if (
+    normalizedReferrerReferral &&
+    normalizedReferrerReferral === normalizedUserEmail
+  ) {
+    throw new ApiError(400, "Circular referral relationship is not allowed.");
+  }
+
+  return {
+    isIdempotent: false,
+    normalizedReferralCode,
+  };
+};
+
 const registerUser = async (payload) => {
   validateIdTokenPayload(payload, { requireFullName: true });
 
   const { userRecord } = await getUserRecordFromToken(payload.idToken);
+  const currentUserProfile = await userService.getUserByUid(userRecord.uid);
+  const validationResult = await validateReferralAssignment({
+    userEmail: userRecord.email,
+    referralCode: payload.referralCode,
+    existingReferralCode: currentUserProfile?.referralCode,
+  });
+
+  const resolvedReferralCode =
+    validationResult.normalizedReferralCode || undefined;
 
   return userService.upsertUserProfile({
     uid: userRecord.uid,
     email: userRecord.email,
     fullName: payload.fullName?.trim(),
     displayName: userRecord.displayName,
-    referralCode: payload.referralCode?.trim() || "",
+    referralCode: resolvedReferralCode,
     emailVerified: userRecord.emailVerified,
     photoURL: userRecord.photoURL,
     providerIds: mapProviderIds(userRecord),
@@ -77,7 +160,12 @@ const getAuthenticatedUser = async (uid) => {
   });
 };
 
-const updateAuthenticatedUserProfile = async ({ uid, name, imageFile, imageUrl }) => {
+const updateAuthenticatedUserProfile = async ({
+  uid,
+  name,
+  imageFile,
+  imageUrl,
+}) => {
   return userService.updateProfile({
     uid,
     name,
@@ -86,11 +174,43 @@ const updateAuthenticatedUserProfile = async ({ uid, name, imageFile, imageUrl }
   });
 };
 
+const applyReferralCode = async ({ uid, referralCode }) => {
+  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
+
+  if (!normalizedUid) {
+    throw new ApiError(400, "uid is required.");
+  }
+
+  const currentUserProfile = await userService.getUserByUid(normalizedUid);
+  if (!currentUserProfile) {
+    throw new ApiError(404, "User profile not found.");
+  }
+
+  const validationResult = await validateReferralAssignment({
+    userEmail: currentUserProfile.email,
+    referralCode,
+    existingReferralCode: currentUserProfile.referralCode,
+  });
+
+  if (validationResult.isIdempotent) {
+    return currentUserProfile;
+  }
+
+  if (!validationResult.normalizedReferralCode) {
+    throw new ApiError(400, "referralCode is required.");
+  }
+
+  return userService.updateReferralCode({
+    uid: normalizedUid,
+    referralCode: validationResult.normalizedReferralCode,
+  });
+};
+
 const deleteUser = async (uid) => {
   try {
     await auth.deleteUser(uid);
   } catch (error) {
-    if (error.code !== 'auth/user-not-found') {
+    if (error.code !== "auth/user-not-found") {
       throw new ApiError(500, "Failed to delete user from Firebase Auth.");
     }
   }
@@ -103,5 +223,6 @@ export const authService = {
   loginUser,
   getAuthenticatedUser,
   updateAuthenticatedUserProfile,
+  applyReferralCode,
   deleteUser,
 };

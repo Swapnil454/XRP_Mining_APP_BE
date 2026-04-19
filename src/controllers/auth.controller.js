@@ -54,6 +54,21 @@ const updateMe = asyncHandler(async (req, res) => {
   });
 });
 
+const applyReferralCode = asyncHandler(async (req, res) => {
+  const user = await authService.applyReferralCode({
+    uid: req.user?.uid,
+    referralCode: req.body?.referralCode,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Referral code applied successfully.",
+    data: {
+      user,
+    },
+  });
+});
+
 const deleteAccount = asyncHandler(async (req, res) => {
   await authService.deleteUser(req.user.uid);
 
@@ -68,5 +83,6 @@ export const authController = {
   login,
   me,
   updateMe,
+  applyReferralCode,
   deleteAccount,
 };
