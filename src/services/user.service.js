@@ -454,25 +454,64 @@ const updateProfile = async ({ uid, name, imageFile, imageUrl }) => {
       ? existingUser.imageUrl.trim()
       : null;
 
+  const resolvedName = normalizedName || existingUser.name;
+  const resolvedImageUrl =
+    uploadedImageUrl || normalizedImageUrl || existingUser.imageUrl || null;
+
   const updatedProfile = {
     ...existingUser,
     uid: normalizedUid,
-    name: normalizedName || existingUser.name,
-    imageUrl:
-      uploadedImageUrl || normalizedImageUrl || existingUser.imageUrl || null,
+    name: resolvedName,
+    imageUrl: resolvedImageUrl,
   };
+
+  const mongoUpsertSeed =
+    !existingMongoUser &&
+    typeof existingUser.email === "string" &&
+    existingUser.email.trim() &&
+    typeof existingUser.walletId === "string" &&
+    existingUser.walletId.trim()
+      ? {
+          uid: normalizedUid,
+          email: existingUser.email.trim().toLowerCase(),
+          name: resolvedName,
+          walletId: existingUser.walletId.trim(),
+          accountType: existingUser.accountType || "email",
+          status: existingUser.status || "active",
+          createdDate: existingUser.createdDate || new Date(),
+          imageUrl: resolvedImageUrl,
+          referredBy: normalizeEmail(existingUser.referredBy),
+          devices: Array.isArray(existingUser.devices)
+            ? existingUser.devices
+            : [],
+          bannedDate: existingUser.bannedDate || null,
+          bannedReason: existingUser.bannedReason || "",
+          deletedDate: existingUser.deletedDate || null,
+        }
+      : null;
+
+  const mongoUpdate = {
+    $set: {
+      name: resolvedName,
+      imageUrl: resolvedImageUrl,
+    },
+  };
+
+  if (mongoUpsertSeed) {
+    mongoUpdate.$setOnInsert = mongoUpsertSeed;
+  }
 
   let mongoUser = null;
 
   try {
     mongoUser = await User.findOneAndUpdate(
       { uid: normalizedUid },
-      { $set: updatedProfile },
+      mongoUpdate,
       {
         new: true,
         runValidators: true,
-        upsert: true,
-        setDefaultsOnInsert: true,
+        upsert: Boolean(mongoUpsertSeed),
+        setDefaultsOnInsert: Boolean(mongoUpsertSeed),
       },
     );
   } catch {
@@ -532,17 +571,56 @@ const updateReferralCode = async ({ uid, referralCode }) => {
     referredBy: normalizedReferralCode,
   };
 
+  const mongoUpsertSeed =
+    !existingMongoUser &&
+    typeof existingUser.email === "string" &&
+    existingUser.email.trim() &&
+    typeof existingUser.walletId === "string" &&
+    existingUser.walletId.trim()
+      ? {
+          uid: normalizedUid,
+          email: existingUser.email.trim().toLowerCase(),
+          name:
+            (typeof existingUser.name === "string" &&
+              existingUser.name.trim()) ||
+            existingUser.email.trim().toLowerCase().split("@")[0] ||
+            "Mining Account",
+          walletId: existingUser.walletId.trim(),
+          accountType: existingUser.accountType || "email",
+          status: existingUser.status || "active",
+          createdDate: existingUser.createdDate || new Date(),
+          imageUrl: existingUser.imageUrl || null,
+          referredBy: normalizedReferralCode,
+          devices: Array.isArray(existingUser.devices)
+            ? existingUser.devices
+            : [],
+          bannedDate: existingUser.bannedDate || null,
+          bannedReason: existingUser.bannedReason || "",
+          deletedDate: existingUser.deletedDate || null,
+        }
+      : null;
+
+  const mongoUpdate = {
+    $set: {
+      referredBy: normalizedReferralCode,
+    },
+  };
+
+  if (mongoUpsertSeed) {
+    mongoUpdate.$setOnInsert = mongoUpsertSeed;
+  }
+
   let mongoUser = null;
 
   try {
     mongoUser = await User.findOneAndUpdate(
       { uid: normalizedUid },
-      { $set: updatedProfile },
+      mongoUpdate,
       {
         new: true,
         runValidators: true,
-        upsert: true,
-        setDefaultsOnInsert: true,
+        upsert: Boolean(mongoUpsertSeed),
+        setDefaultsOnInsert: Boolean(mongoUpsertSeed),
       },
     );
   } catch {
