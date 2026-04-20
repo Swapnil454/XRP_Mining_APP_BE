@@ -34,7 +34,26 @@ const summary = asyncHandler(async (req, res) => {
   });
 });
 
+const invitees = asyncHandler(async (req, res) => {
+  const result = await referralRewardService.getMyInvitees({
+    uid: req.user?.uid,
+    email: req.user?.email,
+    page: req.query.page,
+    limit: req.query.limit,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Referral invitees fetched successfully.",
+    data: {
+      users: result.items,
+      pagination: result.pagination,
+    },
+  });
+});
+
 export const referralRewardController = {
   history,
+  invitees,
   summary,
 };

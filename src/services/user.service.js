@@ -12,9 +12,7 @@ const DEFAULT_WALLET_BALANCE = "0.0000000000 XRP";
 const DEFAULT_MINING_RATE = "0.0032 XRP/hour";
 
 const normalizeEmail = (email) =>
-  typeof email === "string" && email.trim()
-    ? email.trim().toLowerCase()
-    : null;
+  typeof email === "string" && email.trim() ? email.trim().toLowerCase() : null;
 
 const toIsoString = (value) => {
   if (!value) {
@@ -99,7 +97,11 @@ const resolveUploadedImageUrl = (imageFile) => {
     return null;
   }
 
-  const fileUrlCandidates = [imageFile.path, imageFile.secure_url, imageFile.url];
+  const fileUrlCandidates = [
+    imageFile.path,
+    imageFile.secure_url,
+    imageFile.url,
+  ];
 
   for (const candidate of fileUrlCandidates) {
     if (typeof candidate === "string" && candidate.trim()) {
@@ -134,14 +136,18 @@ const getCloudinaryPublicIdFromUrl = (imageUrl) => {
     return null;
   }
 
-  const postUploadPath = parsedUrl.pathname.slice(uploadIndex + uploadMarker.length);
+  const postUploadPath = parsedUrl.pathname.slice(
+    uploadIndex + uploadMarker.length,
+  );
   const rawSegments = postUploadPath.split("/").filter(Boolean);
 
   if (!rawSegments.length) {
     return null;
   }
 
-  const versionIndex = rawSegments.findIndex((segment) => /^v\d+$/.test(segment));
+  const versionIndex = rawSegments.findIndex((segment) =>
+    /^v\d+$/.test(segment),
+  );
   const relevantSegments =
     versionIndex >= 0 ? rawSegments.slice(versionIndex + 1) : rawSegments;
 
@@ -169,7 +175,10 @@ const deleteCloudinaryAssetBestEffort = async (imageUrl) => {
   try {
     await cloudinary.uploader.destroy(publicId);
   } catch (error) {
-    console.error("Failed to delete previous profile image from Cloudinary:", error);
+    console.error(
+      "Failed to delete previous profile image from Cloudinary:",
+      error,
+    );
   }
 };
 
@@ -183,7 +192,8 @@ const buildUserProfilePayload = ({
   photoURL,
   providerIds,
 }) => {
-  const normalizedEmail = normalizeEmail(email) || normalizeEmail(existingUser?.email);
+  const normalizedEmail =
+    normalizeEmail(email) || normalizeEmail(existingUser?.email);
   const normalizedReferredBy =
     referralCode !== undefined
       ? normalizeEmail(referralCode)
@@ -413,7 +423,10 @@ const updateProfile = async ({ uid, name, imageFile, imageUrl }) => {
   const normalizedImageUrl =
     typeof imageUrl === "string" && imageUrl.trim() ? imageUrl.trim() : "";
 
-  if (hasNameInput && (normalizedName.length < 2 || normalizedName.length > 50)) {
+  if (
+    hasNameInput &&
+    (normalizedName.length < 2 || normalizedName.length > 50)
+  ) {
     throw new ApiError(400, "name must be between 2 and 50 characters.");
   }
 
@@ -424,7 +437,9 @@ const updateProfile = async ({ uid, name, imageFile, imageUrl }) => {
     );
   }
 
-  const existingMongoUser = await getMongoUserByUid(normalizedUid, { lean: true });
+  const existingMongoUser = await getMongoUserByUid(normalizedUid, {
+    lean: true,
+  });
   const existingFirestoreUser = existingMongoUser
     ? null
     : await getFirestoreUserByUid(normalizedUid);
@@ -439,24 +454,64 @@ const updateProfile = async ({ uid, name, imageFile, imageUrl }) => {
       ? existingUser.imageUrl.trim()
       : null;
 
+  const resolvedName = normalizedName || existingUser.name;
+  const resolvedImageUrl =
+    uploadedImageUrl || normalizedImageUrl || existingUser.imageUrl || null;
+
   const updatedProfile = {
     ...existingUser,
     uid: normalizedUid,
-    name: normalizedName || existingUser.name,
-    imageUrl: uploadedImageUrl || normalizedImageUrl || existingUser.imageUrl || null,
+    name: resolvedName,
+    imageUrl: resolvedImageUrl,
   };
+
+  const mongoUpsertSeed =
+    !existingMongoUser &&
+    typeof existingUser.email === "string" &&
+    existingUser.email.trim() &&
+    typeof existingUser.walletId === "string" &&
+    existingUser.walletId.trim()
+      ? {
+          uid: normalizedUid,
+          email: existingUser.email.trim().toLowerCase(),
+          name: resolvedName,
+          walletId: existingUser.walletId.trim(),
+          accountType: existingUser.accountType || "email",
+          status: existingUser.status || "active",
+          createdDate: existingUser.createdDate || new Date(),
+          imageUrl: resolvedImageUrl,
+          referredBy: normalizeEmail(existingUser.referredBy),
+          devices: Array.isArray(existingUser.devices)
+            ? existingUser.devices
+            : [],
+          bannedDate: existingUser.bannedDate || null,
+          bannedReason: existingUser.bannedReason || "",
+          deletedDate: existingUser.deletedDate || null,
+        }
+      : null;
+
+  const mongoUpdate = {
+    $set: {
+      name: resolvedName,
+      imageUrl: resolvedImageUrl,
+    },
+  };
+
+  if (mongoUpsertSeed) {
+    mongoUpdate.$setOnInsert = mongoUpsertSeed;
+  }
 
   let mongoUser = null;
 
   try {
     mongoUser = await User.findOneAndUpdate(
       { uid: normalizedUid },
-      { $set: updatedProfile },
+      mongoUpdate,
       {
         new: true,
         runValidators: true,
-        upsert: true,
-        setDefaultsOnInsert: true,
+        upsert: Boolean(mongoUpsertSeed),
+        setDefaultsOnInsert: Boolean(mongoUpsertSeed),
       },
     );
   } catch {
@@ -464,9 +519,11 @@ const updateProfile = async ({ uid, name, imageFile, imageUrl }) => {
   }
 
   try {
-    await usersCollection.doc(normalizedUid).set(buildFirestoreUserPayload(updatedProfile), {
-      merge: true,
-    });
+    await usersCollection
+      .doc(normalizedUid)
+      .set(buildFirestoreUserPayload(updatedProfile), {
+        merge: true,
+      });
   } catch {
     // Silent fallback to MongoDB response if Firestore update fails.
   }
@@ -477,6 +534,107 @@ const updateProfile = async ({ uid, name, imageFile, imageUrl }) => {
     previousImageUrl !== (uploadedImageUrl || normalizedImageUrl)
   ) {
     await deleteCloudinaryAssetBestEffort(previousImageUrl);
+  }
+
+  return mapUserProfileResponse({
+    user: mongoUser || updatedProfile,
+  });
+};
+
+const updateReferralCode = async ({ uid, referralCode }) => {
+  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
+  const normalizedReferralCode = normalizeEmail(referralCode);
+
+  if (!normalizedUid) {
+    throw new ApiError(400, "uid is required to update referral code.");
+  }
+
+  if (!normalizedReferralCode) {
+    throw new ApiError(400, "referralCode is required.");
+  }
+
+  const existingMongoUser = await getMongoUserByUid(normalizedUid, {
+    lean: true,
+  });
+  const existingFirestoreUser = existingMongoUser
+    ? null
+    : await getFirestoreUserByUid(normalizedUid);
+  const existingUser = existingMongoUser || existingFirestoreUser;
+
+  if (!existingUser) {
+    throw new ApiError(404, "User profile not found.");
+  }
+
+  const updatedProfile = {
+    ...existingUser,
+    uid: normalizedUid,
+    referredBy: normalizedReferralCode,
+  };
+
+  const mongoUpsertSeed =
+    !existingMongoUser &&
+    typeof existingUser.email === "string" &&
+    existingUser.email.trim() &&
+    typeof existingUser.walletId === "string" &&
+    existingUser.walletId.trim()
+      ? {
+          uid: normalizedUid,
+          email: existingUser.email.trim().toLowerCase(),
+          name:
+            (typeof existingUser.name === "string" &&
+              existingUser.name.trim()) ||
+            existingUser.email.trim().toLowerCase().split("@")[0] ||
+            "Mining Account",
+          walletId: existingUser.walletId.trim(),
+          accountType: existingUser.accountType || "email",
+          status: existingUser.status || "active",
+          createdDate: existingUser.createdDate || new Date(),
+          imageUrl: existingUser.imageUrl || null,
+          referredBy: normalizedReferralCode,
+          devices: Array.isArray(existingUser.devices)
+            ? existingUser.devices
+            : [],
+          bannedDate: existingUser.bannedDate || null,
+          bannedReason: existingUser.bannedReason || "",
+          deletedDate: existingUser.deletedDate || null,
+        }
+      : null;
+
+  const mongoUpdate = {
+    $set: {
+      referredBy: normalizedReferralCode,
+    },
+  };
+
+  if (mongoUpsertSeed) {
+    mongoUpdate.$setOnInsert = mongoUpsertSeed;
+  }
+
+  let mongoUser = null;
+
+  try {
+    mongoUser = await User.findOneAndUpdate(
+      { uid: normalizedUid },
+      mongoUpdate,
+      {
+        new: true,
+        runValidators: true,
+        upsert: Boolean(mongoUpsertSeed),
+        setDefaultsOnInsert: Boolean(mongoUpsertSeed),
+      },
+    );
+  } catch {
+    // Firestore remains as fallback persistence if MongoDB update fails.
+  }
+
+  try {
+    await usersCollection
+      .doc(normalizedUid)
+      .set(buildFirestoreUserPayload(updatedProfile), {
+        merge: true,
+      });
+  } catch {
+    // Silent fallback to MongoDB response if Firestore update fails.
   }
 
   return mapUserProfileResponse({
@@ -500,7 +658,10 @@ const deleteUserRecord = async (uid) => {
 
 export const userService = {
   deleteUserRecord,
+  getMongoUserByEmail,
+  getMongoUserByUid,
   getUserByUid,
+  updateReferralCode,
   updateProfile,
   upsertUserProfile,
 };
