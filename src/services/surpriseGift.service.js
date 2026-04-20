@@ -2,6 +2,7 @@ import GlobalSetting from "../models/globalSetting.model.js";
 import SurpriseGift from "../models/surpriseGift.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
+import { loadXrpDollarValue } from "./rateConfig.service.js";
 import { userService } from "./user.service.js";
 
 const SURPRISE_GIFT_CONFIG_TYPE = "SURPRISE_GIFT_CONFIG";
@@ -44,13 +45,17 @@ const loadSurpriseGiftConfig = async () => {
   }
 
   const config = setting.surpriseGiftConfig;
-  const amount = Number(config?.amount);
+  const usdValue = Number(
+    config?.usdValue !== undefined && config?.usdValue !== null
+      ? config.usdValue
+      : config?.amount,
+  );
   const cooldownSeconds = Number(config?.cooldownSeconds);
 
-  if (!Number.isFinite(amount) || amount <= 0) {
+  if (!Number.isFinite(usdValue) || usdValue <= 0) {
     throw new ApiError(
       400,
-      "SURPRISE_GIFT_CONFIG.amount must be a number greater than zero.",
+      "SURPRISE_GIFT_CONFIG.usdValue must be a number greater than zero (legacy amount is accepted).",
     );
   }
 
@@ -62,7 +67,28 @@ const loadSurpriseGiftConfig = async () => {
   }
 
   return {
-    amount: roundToXrpPrecision(amount),
+    usdValue,
+    cooldownSeconds,
+  };
+};
+
+const resolveSurpriseGiftXrpAmount = async () => {
+  const [{ usdValue, cooldownSeconds }, xrpDollarValue] = await Promise.all([
+    loadSurpriseGiftConfig(),
+    loadXrpDollarValue(),
+  ]);
+
+  const xrpAmount = roundToXrpPrecision(usdValue / xrpDollarValue);
+
+  if (!Number.isFinite(xrpAmount) || xrpAmount <= 0) {
+    throw new ApiError(
+      400,
+      "Derived surprise gift XRP amount must be greater than zero.",
+    );
+  }
+
+  return {
+    amount: xrpAmount,
     cooldownSeconds,
   };
 };
@@ -110,7 +136,7 @@ const buildStatusPayload = ({
 const claimSurpriseGift = async ({ uid, email }) => {
   const [resolvedEmail, config] = await Promise.all([
     resolveUserEmail({ uid, email }),
-    loadSurpriseGiftConfig(),
+    resolveSurpriseGiftXrpAmount(),
   ]);
 
   const latestClaim = await getLatestClaimForEmail(resolvedEmail);
@@ -157,7 +183,7 @@ const claimSurpriseGift = async ({ uid, email }) => {
 const getSurpriseGiftStatus = async ({ uid, email }) => {
   const [resolvedEmail, config] = await Promise.all([
     resolveUserEmail({ uid, email }),
-    loadSurpriseGiftConfig(),
+    resolveSurpriseGiftXrpAmount(),
   ]);
 
   const latestClaim = await getLatestClaimForEmail(resolvedEmail);

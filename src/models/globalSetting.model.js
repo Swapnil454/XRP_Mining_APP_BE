@@ -22,12 +22,16 @@ const hasValidSurpriseGiftConfig = (value) => {
     return false;
   }
 
-  const amount = Number(value.amount);
+  const usdValue = Number(
+    value.usdValue !== undefined && value.usdValue !== null
+      ? value.usdValue
+      : value.amount,
+  );
   const cooldownSeconds = Number(value.cooldownSeconds);
 
   return (
-    Number.isFinite(amount) &&
-    amount > 0 &&
+    Number.isFinite(usdValue) &&
+    usdValue > 0 &&
     Number.isInteger(cooldownSeconds) &&
     cooldownSeconds >= 0
   );
@@ -105,7 +109,7 @@ const globalSettingSchema = new mongoose.Schema(
           return value === null || value === undefined;
         },
         message:
-          "surpriseGiftConfig is required only for SURPRISE_GIFT_CONFIG and must contain { amount > 0, cooldownSeconds >= 0 }.",
+          "surpriseGiftConfig is required only for SURPRISE_GIFT_CONFIG and must contain { usdValue > 0, cooldownSeconds >= 0 } (legacy amount is still accepted).",
       },
     },
   },

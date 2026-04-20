@@ -237,7 +237,9 @@ const buildXrpLeaderboardEntries = async () => {
       }),
       aggregateMetricByEmail({
         model: Reward,
-        match: { status: "claimed", isActive: true },
+        // Claimed mining records are marked isActive=false after claim,
+        // so leaderboard must aggregate all claimed rewards.
+        match: { status: "claimed" },
         groupField: "email",
         sumField: "totalEarned",
       }),

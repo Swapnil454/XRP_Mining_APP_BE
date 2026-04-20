@@ -1,12 +1,17 @@
 import GlobalSetting from "../models/globalSetting.model.js";
 
 const DEFAULT_GLOBAL_SETTING_CREATED_AT = new Date("2025-10-17T00:00:00.000Z");
+const DEFAULT_BASE_DOLLAR_VALUE = 0.002;
+const DEFAULT_XRP_DOLLAR_VALUE = 1.36;
+const DEFAULT_SURPRISE_GIFT_USD_VALUE = 0.000034;
+const DEFAULT_SURPRISE_GIFT_COOLDOWN_SECONDS = 60;
+
 const defaultDailyRewardValues = {
   Free: [0.0012, 0.001533, 0.0018667, 0.002, 0.0025333, 0.0030667, 0.0032],
 };
 const defaultSurpriseGiftConfig = {
-  amount: 0.00002451,
-  cooldownSeconds: 60,
+  usdValue: DEFAULT_SURPRISE_GIFT_USD_VALUE,
+  cooldownSeconds: DEFAULT_SURPRISE_GIFT_COOLDOWN_SECONDS,
 };
 
 const seedGlobalSettings = async () => {
@@ -15,7 +20,7 @@ const seedGlobalSettings = async () => {
     {
       $set: {
         type: "BASE_DOLLAR_VALUE",
-        value: 0.002,
+        value: DEFAULT_BASE_DOLLAR_VALUE,
       },
       $setOnInsert: {
         createdAt: DEFAULT_GLOBAL_SETTING_CREATED_AT,
@@ -37,7 +42,7 @@ const seedGlobalSettings = async () => {
     {
       $set: {
         type: "XRP_DOLLAR_VALUE",
-        value: 1.36,
+        value: DEFAULT_XRP_DOLLAR_VALUE,
       },
       $setOnInsert: {
         createdAt: DEFAULT_GLOBAL_SETTING_CREATED_AT,
