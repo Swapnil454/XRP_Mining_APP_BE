@@ -88,7 +88,7 @@ const rewardSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["mining", "claimed"],
+      enum: ["mining", "claimed", "withdrawn"],
       default: "mining",
       required: true,
     },

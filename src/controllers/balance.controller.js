@@ -14,6 +14,20 @@ const summary = asyncHandler(async (req, res) => {
   });
 });
 
+const lifetime = asyncHandler(async (req, res) => {
+  const lifetimeData = await balanceService.getLifetimeBalance({
+    uid: req.user?.uid,
+    email: req.user?.email,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Lifetime balance fetched successfully.",
+    data: lifetimeData,
+  });
+});
+
 export const balanceController = {
+  lifetime,
   summary,
 };

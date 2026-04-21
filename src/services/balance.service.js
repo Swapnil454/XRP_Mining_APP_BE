@@ -6,6 +6,7 @@ import { ApiError } from "../utils/ApiError.js";
 import { userService } from "./user.service.js";
 
 const XRP_DECIMALS = 10;
+const WITHDRAWN_AND_CLAIMED_STATUSES = ["claimed", "withdrawn"];
 
 const roundToXrpPrecision = (value) =>
   Number(Number(value || 0).toFixed(XRP_DECIMALS));
@@ -95,6 +96,69 @@ const getBalanceSummary = async ({ uid, email }) => {
   };
 };
 
+const getLifetimeBalance = async ({ uid, email }) => {
+  const resolvedEmail = await resolveUserEmail({ uid, email });
+
+  const [
+    dailyRewardBalance,
+    referralRewardsBalance,
+    miningBalance,
+    surpriseGiftBalance,
+  ] = await Promise.all([
+    aggregateTotal(
+      DailyReward,
+      {
+        email: resolvedEmail,
+        status: { $in: WITHDRAWN_AND_CLAIMED_STATUSES },
+        isActive: true,
+      },
+      "amount",
+    ),
+    aggregateTotal(
+      ReferralReward,
+      {
+        referrer: resolvedEmail,
+        status: { $in: WITHDRAWN_AND_CLAIMED_STATUSES },
+        isActive: true,
+      },
+      "reward",
+    ),
+    aggregateTotal(
+      Reward,
+      {
+        email: resolvedEmail,
+        status: { $in: WITHDRAWN_AND_CLAIMED_STATUSES },
+      },
+      "totalEarned",
+    ),
+    aggregateTotal(
+      SurpriseGift,
+      {
+        email: resolvedEmail,
+        status: { $in: WITHDRAWN_AND_CLAIMED_STATUSES },
+        isActive: true,
+      },
+      "amount",
+    ),
+  ]);
+
+  const totalBalance = roundToXrpPrecision(
+    dailyRewardBalance +
+      referralRewardsBalance +
+      miningBalance +
+      surpriseGiftBalance,
+  );
+
+  return {
+    dailyRewardBalance,
+    referralRewardsBalance,
+    miningBalance,
+    surpriseGiftBalance,
+    totalBalance,
+  };
+};
+
 export const balanceService = {
   getBalanceSummary,
+  getLifetimeBalance,
 };

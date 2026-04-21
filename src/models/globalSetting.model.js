@@ -5,6 +5,7 @@ const supportedGlobalSettingTypes = [
   "XRP_DOLLAR_VALUE",
   "DAILY_REWARD_CONSTANTS",
   "SURPRISE_GIFT_CONFIG",
+  "WITHDRAWAL_CONFIG",
 ];
 
 const hasValidDailyRewardValues = (valueMap) =>
@@ -34,6 +35,22 @@ const hasValidSurpriseGiftConfig = (value) => {
     usdValue > 0 &&
     Number.isInteger(cooldownSeconds) &&
     cooldownSeconds >= 0
+  );
+};
+
+const hasValidWithdrawalConfig = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+
+  const minWithdrawXrp = Number(value.minWithdrawXrp);
+  const cooldownDays = Number(value.cooldownDays);
+
+  return (
+    Number.isFinite(minWithdrawXrp) &&
+    minWithdrawXrp > 0 &&
+    Number.isInteger(cooldownDays) &&
+    cooldownDays >= 1
   );
 };
 
@@ -110,6 +127,21 @@ const globalSettingSchema = new mongoose.Schema(
         },
         message:
           "surpriseGiftConfig is required only for SURPRISE_GIFT_CONFIG and must contain { usdValue > 0, cooldownSeconds >= 0 } (legacy amount is still accepted).",
+      },
+    },
+    withdrawalConfig: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+      validate: {
+        validator(value) {
+          if (this.type === "WITHDRAWAL_CONFIG") {
+            return hasValidWithdrawalConfig(value);
+          }
+
+          return value === null || value === undefined;
+        },
+        message:
+          "withdrawalConfig is required only for WITHDRAWAL_CONFIG and must contain { minWithdrawXrp > 0, cooldownDays >= 1 }.",
       },
     },
   },

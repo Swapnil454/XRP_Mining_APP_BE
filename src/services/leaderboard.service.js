@@ -10,6 +10,7 @@ const XRP_DECIMALS = 10;
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
+const HISTORICAL_BALANCE_STATUSES = ["claimed", "withdrawn"];
 
 const roundToXrpPrecision = (value) =>
   Number(Number(value || 0).toFixed(XRP_DECIMALS));
@@ -225,27 +226,30 @@ const buildXrpLeaderboardEntries = async () => {
     await Promise.all([
       aggregateMetricByEmail({
         model: DailyReward,
-        match: { status: "claimed", isActive: true },
+        match: { status: { $in: HISTORICAL_BALANCE_STATUSES }, isActive: true },
         groupField: "email",
         sumField: "amount",
       }),
       aggregateMetricByEmail({
         model: ReferralReward,
-        match: { status: "claimed", isActive: true },
+        match: {
+          status: { $in: HISTORICAL_BALANCE_STATUSES },
+          isActive: true,
+        },
         groupField: "referrer",
         sumField: "reward",
       }),
       aggregateMetricByEmail({
         model: Reward,
-        // Claimed mining records are marked isActive=false after claim,
-        // so leaderboard must aggregate all claimed rewards.
-        match: { status: "claimed" },
+        // Mining records become isActive=false after claim and stay inactive
+        // after withdrawal, so status-based aggregation should ignore isActive.
+        match: { status: { $in: HISTORICAL_BALANCE_STATUSES } },
         groupField: "email",
         sumField: "totalEarned",
       }),
       aggregateMetricByEmail({
         model: SurpriseGift,
-        match: { status: "claimed", isActive: true },
+        match: { status: { $in: HISTORICAL_BALANCE_STATUSES }, isActive: true },
         groupField: "email",
         sumField: "amount",
       }),
@@ -297,7 +301,7 @@ const buildReferralLeaderboardEntries = async () => {
   const referralCounts = await ReferralReward.aggregate([
     {
       $match: {
-        status: "claimed",
+        status: { $in: HISTORICAL_BALANCE_STATUSES },
         isActive: true,
       },
     },
