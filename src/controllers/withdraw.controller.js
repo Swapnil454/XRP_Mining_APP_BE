@@ -1,6 +1,19 @@
 import { withdrawService } from "../services/withdraw.service.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
+const eligibility = asyncHandler(async (req, res) => {
+  const result = await withdrawService.getWithdrawEligibility({
+    uid: req.user?.uid,
+    email: req.user?.email,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Withdrawal eligibility fetched successfully.",
+    data: result,
+  });
+});
+
 const request = asyncHandler(async (req, res) => {
   const result = await withdrawService.requestWithdraw({
     uid: req.user?.uid,
@@ -16,5 +29,6 @@ const request = asyncHandler(async (req, res) => {
 });
 
 export const withdrawController = {
+  eligibility,
   request,
 };
