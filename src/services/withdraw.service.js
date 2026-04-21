@@ -8,9 +8,12 @@ import SurpriseGift from "../models/surpriseGift.model.js";
 import User from "../models/user.model.js";
 import Withdraw from "../models/withdraw.model.js";
 import { ApiError } from "../utils/ApiError.js";
+import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
 import { userService } from "./user.service.js";
 
 const WITHDRAWAL_CONFIG_TYPE = "WITHDRAWAL_CONFIG";
+const WITHDRAW_PENDING_STATUS = "pending";
+const WITHDRAW_PAID_STATUS = "approved";
 const XRP_DECIMALS = 10;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
@@ -259,6 +262,52 @@ const getWithdrawEligibility = async ({ uid, email }) => {
   });
 };
 
+const getTransactionsByStatus = async ({ uid, email, status, page, limit }) => {
+  const resolvedEmail = await resolveUserEmail({ uid, email });
+  const paginationInput = parsePaginationQuery({ page, limit });
+  const match = {
+    email: resolvedEmail,
+    status,
+    isActive: true,
+  };
+
+  const [totalItems, transactions] = await Promise.all([
+    Withdraw.countDocuments(match),
+    Withdraw.find(match)
+      .sort({ withdrawalDate: -1, createdAt: -1 })
+      .skip(paginationInput.skip)
+      .limit(paginationInput.limit)
+      .lean(),
+  ]);
+
+  return {
+    items: transactions,
+    pagination: buildPagination({
+      page: paginationInput.page,
+      limit: paginationInput.limit,
+      totalItems,
+    }),
+  };
+};
+
+const getPendingTransactions = async ({ uid, email, page, limit }) =>
+  getTransactionsByStatus({
+    uid,
+    email,
+    status: WITHDRAW_PENDING_STATUS,
+    page,
+    limit,
+  });
+
+const getPaidTransactions = async ({ uid, email, page, limit }) =>
+  getTransactionsByStatus({
+    uid,
+    email,
+    status: WITHDRAW_PAID_STATUS,
+    page,
+    limit,
+  });
+
 const requestWithdraw = async ({ uid, email, wallet }) => {
   const normalizedWallet = validateWalletAddress(wallet);
   const [resolvedEmail, withdrawalConfig] = await Promise.all([
@@ -391,6 +440,8 @@ const requestWithdraw = async ({ uid, email, wallet }) => {
 };
 
 export const withdrawService = {
+  getPaidTransactions,
+  getPendingTransactions,
   getWithdrawEligibility,
   requestWithdraw,
 };

@@ -14,6 +14,42 @@ const eligibility = asyncHandler(async (req, res) => {
   });
 });
 
+const pendingTransactions = asyncHandler(async (req, res) => {
+  const result = await withdrawService.getPendingTransactions({
+    uid: req.user?.uid,
+    email: req.user?.email,
+    page: req.query.page,
+    limit: req.query.limit,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Pending withdrawal transactions fetched successfully.",
+    data: {
+      transactions: result.items,
+      pagination: result.pagination,
+    },
+  });
+});
+
+const paidTransactions = asyncHandler(async (req, res) => {
+  const result = await withdrawService.getPaidTransactions({
+    uid: req.user?.uid,
+    email: req.user?.email,
+    page: req.query.page,
+    limit: req.query.limit,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Paid withdrawal transactions fetched successfully.",
+    data: {
+      transactions: result.items,
+      pagination: result.pagination,
+    },
+  });
+});
+
 const request = asyncHandler(async (req, res) => {
   const result = await withdrawService.requestWithdraw({
     uid: req.user?.uid,
@@ -30,5 +66,7 @@ const request = asyncHandler(async (req, res) => {
 
 export const withdrawController = {
   eligibility,
+  paidTransactions,
+  pendingTransactions,
   request,
 };
