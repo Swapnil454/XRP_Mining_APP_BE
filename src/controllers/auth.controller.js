@@ -1,0 +1,88 @@
+import { authService } from "../services/auth.service.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+
+const register = asyncHandler(async (req, res) => {
+  const user = await authService.registerUser(req.body);
+
+  res.status(201).json({
+    success: true,
+    message: "Account created successfully.",
+    data: {
+      user,
+    },
+  });
+});
+
+const login = asyncHandler(async (req, res) => {
+  const user = await authService.loginUser(req.body);
+
+  res.status(200).json({
+    success: true,
+    message: "Login successful.",
+    data: {
+      user,
+    },
+  });
+});
+
+const me = asyncHandler(async (req, res) => {
+  const user = await authService.getAuthenticatedUser(req.user.uid);
+
+  res.status(200).json({
+    success: true,
+    message: "User profile fetched successfully.",
+    data: {
+      user,
+    },
+  });
+});
+
+const updateMe = asyncHandler(async (req, res) => {
+  const user = await authService.updateAuthenticatedUserProfile({
+    uid: req.user?.uid,
+    name: req.body?.name,
+    imageFile: req.file,
+    imageUrl: req.body?.imageUrl,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "User profile updated successfully.",
+    data: {
+      user,
+    },
+  });
+});
+
+const applyReferralCode = asyncHandler(async (req, res) => {
+  const user = await authService.applyReferralCode({
+    uid: req.user?.uid,
+    referralCode: req.body?.referralCode,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Referral code applied successfully.",
+    data: {
+      user,
+    },
+  });
+});
+
+const deleteAccount = asyncHandler(async (req, res) => {
+  await authService.deleteUser(req.user.uid);
+
+  res.status(200).json({
+    success: true,
+    message: "Account deleted successfully.",
+  });
+});
+
+export const authController = {
+  register,
+  login,
+  me,
+  updateMe,
+  applyReferralCode,
+  deleteAccount,
+};
