@@ -5,6 +5,8 @@ const DEFAULT_BASE_DOLLAR_VALUE = 0.002;
 const DEFAULT_XRP_DOLLAR_VALUE = 1.36;
 const DEFAULT_SURPRISE_GIFT_USD_VALUE = 0.000034;
 const DEFAULT_SURPRISE_GIFT_COOLDOWN_SECONDS = 60;
+const DEFAULT_MIN_WITHDRAW_XRP = 1;
+const DEFAULT_WITHDRAWAL_COOLDOWN_DAYS = 7;
 
 const defaultDailyRewardValues = {
   Free: [0.0012, 0.001533, 0.0018667, 0.002, 0.0025333, 0.0030667, 0.0032],
@@ -12,6 +14,10 @@ const defaultDailyRewardValues = {
 const defaultSurpriseGiftConfig = {
   usdValue: DEFAULT_SURPRISE_GIFT_USD_VALUE,
   cooldownSeconds: DEFAULT_SURPRISE_GIFT_COOLDOWN_SECONDS,
+};
+const defaultWithdrawalConfig = {
+  minWithdrawXrp: DEFAULT_MIN_WITHDRAW_XRP,
+  cooldownDays: DEFAULT_WITHDRAWAL_COOLDOWN_DAYS,
 };
 
 const seedGlobalSettings = async () => {
@@ -28,6 +34,8 @@ const seedGlobalSettings = async () => {
       $unset: {
         title: 1,
         dailyRewardValues: 1,
+        surpriseGiftConfig: 1,
+        withdrawalConfig: 1,
       },
     },
     {
@@ -50,6 +58,8 @@ const seedGlobalSettings = async () => {
       $unset: {
         title: 1,
         dailyRewardValues: 1,
+        surpriseGiftConfig: 1,
+        withdrawalConfig: 1,
       },
     },
     {
@@ -72,6 +82,8 @@ const seedGlobalSettings = async () => {
       },
       $unset: {
         value: 1,
+        surpriseGiftConfig: 1,
+        withdrawalConfig: 1,
       },
     },
     {
@@ -95,6 +107,31 @@ const seedGlobalSettings = async () => {
         value: 1,
         title: 1,
         dailyRewardValues: 1,
+        withdrawalConfig: 1,
+      },
+    },
+    {
+      upsert: true,
+      new: true,
+      setDefaultsOnInsert: true,
+    },
+  );
+
+  await GlobalSetting.findOneAndUpdate(
+    { type: "WITHDRAWAL_CONFIG" },
+    {
+      $set: {
+        type: "WITHDRAWAL_CONFIG",
+        withdrawalConfig: defaultWithdrawalConfig,
+      },
+      $setOnInsert: {
+        createdAt: DEFAULT_GLOBAL_SETTING_CREATED_AT,
+      },
+      $unset: {
+        value: 1,
+        title: 1,
+        dailyRewardValues: 1,
+        surpriseGiftConfig: 1,
       },
     },
     {

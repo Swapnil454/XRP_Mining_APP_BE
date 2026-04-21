@@ -4,6 +4,8 @@ import { userService } from "./user.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
 
+const REFERRAL_REWARD_HISTORICAL_STATUSES = ["claimed", "withdrawn"];
+
 const resolveUserEmail = async ({ uid, email }) => {
   const normalizedEmail =
     typeof email === "string" ? email.trim().toLowerCase() : "";
@@ -30,7 +32,11 @@ const resolveUserEmail = async ({ uid, email }) => {
 const getReferralHistory = async ({ uid, email, page, limit }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
   const paginationInput = parsePaginationQuery({ page, limit });
-  const match = { referrer: resolvedEmail, status: "claimed", isActive: true };
+  const match = {
+    referrer: resolvedEmail,
+    status: { $in: REFERRAL_REWARD_HISTORICAL_STATUSES },
+    isActive: true,
+  };
 
   const [totalItems, rewards] = await Promise.all([
     ReferralReward.countDocuments(match),
@@ -58,7 +64,7 @@ const getReferralSummary = async ({ uid, email }) => {
     {
       $match: {
         referrer: resolvedEmail,
-        status: "claimed",
+        status: { $in: REFERRAL_REWARD_HISTORICAL_STATUSES },
         isActive: true,
       },
     },

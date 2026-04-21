@@ -27,7 +27,7 @@ const referralRewardSchema = new mongoose.Schema(
     status: {
       type: String,
       default: "claimed",
-      enum: ["claimed"],
+      enum: ["claimed", "withdrawn"],
       required: true,
     },
     selectedHour: {

@@ -9,6 +9,7 @@ import referralRewardRoutes from "./referralReward.routes.js";
 import reportRoutes from "./report.routes.js";
 import rewardRoutes from "./reward.routes.js";
 import surpriseGiftRoutes from "./surpriseGift.routes.js";
+import withdrawRoutes from "./withdraw.routes.js";
 
 const router = Router();
 
@@ -28,5 +29,6 @@ router.use("/referrals", referralRewardRoutes);
 router.use("/report", reportRoutes);
 router.use("/rewards", rewardRoutes);
 router.use("/surprise-gift", surpriseGiftRoutes);
+router.use("/withdraw", withdrawRoutes);
 
 export default router;
