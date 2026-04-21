@@ -1,0 +1,19 @@
+import { balanceService } from "../services/balance.service.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+
+const summary = asyncHandler(async (req, res) => {
+  const summaryData = await balanceService.getBalanceSummary({
+    uid: req.user?.uid,
+    email: req.user?.email,
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Balance summary fetched successfully.",
+    data: summaryData,
+  });
+});
+
+export const balanceController = {
+  summary,
+};
