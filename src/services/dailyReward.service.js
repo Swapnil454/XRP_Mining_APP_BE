@@ -95,76 +95,190 @@ const toValidDate = (value) => {
   return parsed;
 };
 
-const buildClaimState = ({ latestClaim, cycleDays, now = new Date() }) => {
-  const normalizedNow = toValidDate(now) || new Date();
-  const normalizedCycleDays =
-    Number.isInteger(cycleDays) && cycleDays > 0 ? cycleDays : DAILY_REWARD_CYCLE_DAYS;
+const getUtcDayStartMs = (date) =>
+  Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
 
-  if (!latestClaim) {
+const toUtcDateKey = (date) => {
+  const normalized = toValidDate(date);
+  if (!normalized) {
+    return null;
+  }
+
+  return normalized.toISOString().slice(0, 10);
+};
+
+const getNextUtcMidnight = (date) => {
+  const normalized = toValidDate(date) || new Date();
+  return new Date(getUtcDayStartMs(normalized) + ONE_DAY_IN_MS);
+};
+
+const getUtcDayDiff = (from, to) => {
+  const normalizedFrom = toValidDate(from);
+  const normalizedTo = toValidDate(to);
+
+  if (!normalizedFrom || !normalizedTo) {
+    return 0;
+  }
+
+  const fromStart = getUtcDayStartMs(normalizedFrom);
+  const toStart = getUtcDayStartMs(normalizedTo);
+
+  return Math.floor((toStart - fromStart) / ONE_DAY_IN_MS);
+};
+
+const buildInitialClaimState = () => ({
+  currentStreak: 0,
+  nextClaimDay: 1,
+  lastClaimAt: null,
+  claimedDaysInCurrentCycle: [],
+  isInCooldownWindow: false,
+  canClaimNow: true,
+  hasMissedWindow: false,
+  completedCycle: false,
+  nextClaimAt: null,
+  remainingMs: 0,
+});
+
+const buildStrictStreakState = ({ claims, cycleDays }) => {
+  const normalizedCycleDays =
+    Number.isInteger(cycleDays) && cycleDays > 0
+      ? cycleDays
+      : DAILY_REWARD_CYCLE_DAYS;
+
+  if (!Array.isArray(claims) || claims.length === 0) {
     return {
       currentStreak: 0,
       nextClaimDay: 1,
-      lastClaimAt: null,
       claimedDaysInCurrentCycle: [],
-      isInCooldownWindow: false,
-      canClaimNow: true,
-      hasMissedWindow: false,
       completedCycle: false,
     };
+  }
+
+  const latestClaim = claims[0];
+  const latestDay = Number(latestClaim?.day);
+
+  if (
+    !Number.isInteger(latestDay) ||
+    latestDay < 1 ||
+    latestDay > normalizedCycleDays
+  ) {
+    return {
+      currentStreak: 0,
+      nextClaimDay: 1,
+      claimedDaysInCurrentCycle: [],
+      completedCycle: false,
+    };
+  }
+
+  let expectedDay = latestDay;
+  const validatedDays = [];
+  let previousClaim = null;
+
+  for (const claim of claims) {
+    const claimDay = Number(claim?.day);
+    const claimedAt = toValidDate(claim?.claimedAt);
+
+    if (
+      !Number.isInteger(claimDay) ||
+      !claimedAt ||
+      claimDay !== expectedDay
+    ) {
+      break;
+    }
+
+    if (previousClaim) {
+      const utcDayDiff = getUtcDayDiff(claimedAt, previousClaim.claimedAt);
+      if (utcDayDiff !== 1) {
+        break;
+      }
+    }
+
+    validatedDays.unshift(claimDay);
+    previousClaim = {
+      claimedAt,
+      day: claimDay,
+    };
+
+    if (expectedDay === 1) {
+      break;
+    }
+
+    expectedDay -= 1;
+  }
+
+  if (validatedDays.length !== latestDay) {
+    return {
+      currentStreak: 0,
+      nextClaimDay: 1,
+      claimedDaysInCurrentCycle: [],
+      completedCycle: false,
+    };
+  }
+
+  const currentStreak = validatedDays.length;
+  const completedCycle = latestDay === normalizedCycleDays;
+
+  return {
+    currentStreak,
+    nextClaimDay: completedCycle ? 1 : latestDay + 1,
+    claimedDaysInCurrentCycle: validatedDays,
+    completedCycle,
+  };
+};
+
+const buildClaimState = ({ claims, cycleDays, now = new Date() }) => {
+  const normalizedNow = toValidDate(now) || new Date();
+  const normalizedCycleDays =
+    Number.isInteger(cycleDays) && cycleDays > 0 ? cycleDays : DAILY_REWARD_CYCLE_DAYS;
+  const latestClaim = Array.isArray(claims) && claims.length > 0 ? claims[0] : null;
+
+  if (!latestClaim) {
+    return buildInitialClaimState();
   }
 
   const claimedAt = toValidDate(latestClaim.claimedAt);
 
   if (!claimedAt) {
-    return {
-      currentStreak: 0,
-      nextClaimDay: 1,
-      lastClaimAt: null,
-      claimedDaysInCurrentCycle: [],
-      isInCooldownWindow: false,
-      canClaimNow: true,
-      hasMissedWindow: false,
-      completedCycle: false,
-    };
+    return buildInitialClaimState();
   }
 
-  const elapsedMs = normalizedNow.getTime() - claimedAt.getTime();
-  const elapsedSafe = Math.max(0, elapsedMs);
-  const hasMissedWindow = elapsedSafe > ONE_DAY_IN_MS;
-  const isInCooldownWindow = elapsedSafe < ONE_DAY_IN_MS;
+  const utcDayDiff = getUtcDayDiff(claimedAt, normalizedNow);
+  const isInCooldownWindow = utcDayDiff <= 0;
   const canClaimNow = !isInCooldownWindow;
+  const hasMissedWindow = utcDayDiff > 1;
+  const nextClaimAt = isInCooldownWindow ? getNextUtcMidnight(claimedAt) : null;
+  const remainingMs = nextClaimAt
+    ? Math.max(0, nextClaimAt.getTime() - normalizedNow.getTime())
+    : 0;
 
   if (hasMissedWindow) {
     return {
-      currentStreak: 0,
-      nextClaimDay: 1,
+      ...buildInitialClaimState(),
       lastClaimAt: claimedAt,
-      claimedDaysInCurrentCycle: [],
       isInCooldownWindow,
       canClaimNow,
       hasMissedWindow,
-      completedCycle: false,
+      nextClaimAt,
+      remainingMs,
     };
   }
 
-  const latestDay = Number(latestClaim.day);
-  const boundedCurrentStreak = Number.isInteger(latestDay)
-    ? Math.min(Math.max(latestDay, 1), normalizedCycleDays)
-    : 0;
-  const completedCycle = boundedCurrentStreak === normalizedCycleDays;
-  const nextClaimDay = completedCycle ? 1 : boundedCurrentStreak + 1;
-  const claimedDaysInCurrentCycle =
-    boundedCurrentStreak > 0 ? Array.from({ length: boundedCurrentStreak }, (_, index) => index + 1) : [];
+  const strictStreakState = buildStrictStreakState({
+    claims,
+    cycleDays: normalizedCycleDays,
+  });
 
   return {
-    currentStreak: boundedCurrentStreak,
-    nextClaimDay,
+    currentStreak: strictStreakState.currentStreak,
+    nextClaimDay: strictStreakState.nextClaimDay,
     lastClaimAt: claimedAt,
-    claimedDaysInCurrentCycle,
+    claimedDaysInCurrentCycle: strictStreakState.claimedDaysInCurrentCycle,
     isInCooldownWindow,
     canClaimNow,
     hasMissedWindow,
-    completedCycle,
+    completedCycle: strictStreakState.completedCycle,
+    nextClaimAt,
+    remainingMs,
   };
 };
 
@@ -188,24 +302,32 @@ const claimDailyReward = async ({ uid, email, day, plan = DEFAULT_PLAN }) => {
     );
   }
 
-  const latestClaim = await DailyReward.findOne({
+  const recentClaims = await DailyReward.find({
     email: resolvedEmail,
     status: "claimed",
   })
     .sort({ claimedAt: -1, createdAt: -1 })
+    .limit(rewardInputs.planValues.length + 2)
     .lean();
 
   const claimState = buildClaimState({
-    latestClaim,
+    claims: recentClaims,
     cycleDays: rewardInputs.planValues.length,
   });
 
   if (!claimState.canClaimNow && claimState.lastClaimAt) {
-    const nextClaimAt = new Date(claimState.lastClaimAt.getTime() + ONE_DAY_IN_MS);
+    const nextClaimAt = claimState.nextClaimAt || getNextUtcMidnight(new Date());
+    const nextClaimAtIso = nextClaimAt.toISOString();
 
     throw new ApiError(
       409,
-      `Daily reward already claimed in the last 24 hours. Next claim is available after ${nextClaimAt.toISOString()}.`,
+      `Daily reward already claimed for UTC date ${toUtcDateKey(claimState.lastClaimAt)}. Next claim is available after ${nextClaimAtIso}.`,
+      {
+        nextClaimAt: nextClaimAtIso,
+        remainingMs: claimState.remainingMs,
+        timezone: "UTC",
+        claimRule: "once_per_utc_day",
+      },
     );
   }
 
@@ -271,15 +393,16 @@ const getDailyRewardConfig = async ({ uid, email, plan = DEFAULT_PLAN } = {}) =>
   const cycleDays = rewardInputs.planValues.length;
   const resolvedEmail = await resolveUserEmail({ uid, email });
 
-  const latestClaim = await DailyReward.findOne({
+  const recentClaims = await DailyReward.find({
     email: resolvedEmail,
     status: "claimed",
   })
     .sort({ claimedAt: -1, createdAt: -1 })
+    .limit(cycleDays + 2)
     .lean();
 
   const claimState = buildClaimState({
-    latestClaim,
+    claims: recentClaims,
     cycleDays,
   });
 
@@ -305,6 +428,8 @@ const getDailyRewardConfig = async ({ uid, email, plan = DEFAULT_PLAN } = {}) =>
     currentStreak: claimState.currentStreak,
     nextClaimDay: claimState.nextClaimDay,
     lastClaimAt: claimState.lastClaimAt,
+    nextClaimAt: claimState.nextClaimAt ? claimState.nextClaimAt.toISOString() : null,
+    remainingMs: claimState.remainingMs,
     rewards,
   };
 };
