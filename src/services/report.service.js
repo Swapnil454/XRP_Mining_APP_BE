@@ -6,17 +6,17 @@ const generateTicketId = () => {
   return `RPT${num}`;
 };
 
-const submitReport = async ({ issueType, subject, description, priority, allowContact, contactEmail, contactPhone, evidenceUrls }) => {
-  if (!issueType || !subject || !description) {
-    throw new ApiError(400, "Issue type, subject, and description are required.");
+const submitReport = async ({ userId, issueType, description, priority, allowContact, contactEmail, contactPhone, evidenceUrls }) => {
+  if (!userId || !issueType || !description) {
+    throw new ApiError(400, "User ID, issue type, and description are required.");
   }
 
   const ticketId = generateTicketId();
 
   const report = await Report.create({
     ticketId,
+    userId,
     issueType,
-    subject,
     description,
     priority: priority || "medium",
     allowContact: allowContact || false,
@@ -28,6 +28,13 @@ const submitReport = async ({ issueType, subject, description, priority, allowCo
   return report;
 };
 
+const getUserReports = async (userId) => {
+  if (!userId) throw new ApiError(400, "User ID is required.");
+
+  return await Report.find({ userId }).sort({ createdAt: -1 });
+};
+
 export const reportService = {
   submitReport,
+  getUserReports,
 };

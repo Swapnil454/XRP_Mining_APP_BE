@@ -6,7 +6,6 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 const submit = asyncHandler(async (req, res) => {
   const {
     issueType,
-    subject,
     description,
     priority,
     allowContact,
@@ -16,8 +15,8 @@ const submit = asyncHandler(async (req, res) => {
   } = req.body;
 
   const report = await reportService.submitReport({
+    userId: req.user.uid,
     issueType,
-    subject,
     description,
     priority,
     allowContact: allowContact === true || allowContact === "true",
@@ -35,6 +34,16 @@ const submit = asyncHandler(async (req, res) => {
   });
 });
 
+const getReports = asyncHandler(async (req, res) => {
+  const reports = await reportService.getUserReports(req.user.uid);
+
+  res.status(200).json({
+    success: true,
+    data: { reports },
+  });
+});
+
 export const reportController = {
   submit,
+  getReports,
 };

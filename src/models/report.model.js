@@ -14,10 +14,10 @@ const reportSchema = new mongoose.Schema(
       enum: ["bug", "payment", "account", "abuse", "other"],
       trim: true,
     },
-    subject: {
+    userId: {
       type: String,
       required: true,
-      trim: true,
+      index: true,
     },
     description: {
       type: String,
