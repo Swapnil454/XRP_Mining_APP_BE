@@ -306,28 +306,45 @@ const getFirestoreUserByUid = async (uid) => {
       return null;
     }
 
-    return documentSnapshot.data();
+    return {
+      uid,
+      ...documentSnapshot.data(),
+    };
   } catch {
     return null;
   }
 };
 
-const getUserByUid = async (uid) => {
+const getRawUserByUid = async (uid) => {
   if (!uid) {
     return null;
   }
 
   const mongoUser = await getMongoUserByUid(uid, { lean: true });
   if (mongoUser) {
-    return mapUserProfileResponse({ user: mongoUser });
+    return mongoUser;
   }
 
-  const firestoreUser = await getFirestoreUserByUid(uid);
-  if (!firestoreUser) {
+  return getFirestoreUserByUid(uid);
+};
+
+const getRawUserByEmail = async (email) => {
+  const normalizedEmail = normalizeEmail(email);
+
+  if (!normalizedEmail) {
     return null;
   }
 
-  return mapUserProfileResponse({ user: firestoreUser });
+  return getMongoUserByEmail(normalizedEmail, { lean: true });
+};
+
+const getUserByUid = async (uid) => {
+  const user = await getRawUserByUid(uid);
+  if (!user) {
+    return null;
+  }
+
+  return mapUserProfileResponse({ user });
 };
 
 const upsertUserProfile = async (userInput) => {
@@ -656,11 +673,98 @@ const deleteUserRecord = async (uid) => {
   }
 };
 
+const softDeleteUser = async ({ uid, email }) => {
+  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
+  if (!normalizedUid) {
+    throw new ApiError(400, "uid is required for soft delete.");
+  }
+
+  const now = new Date();
+  const normalizedEmail = normalizeEmail(email);
+
+  try {
+    await User.findOneAndUpdate(
+      { uid: normalizedUid },
+      {
+        $set: {
+          status: "deleted",
+          deletedDate: now,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+  } catch {
+    // Silent fallback to Firestore update.
+  }
+
+  try {
+    await usersCollection.doc(normalizedUid).set(
+      {
+        uid: normalizedUid,
+        ...(normalizedEmail ? { email: normalizedEmail } : {}),
+        status: "deleted",
+        deletedDate: now,
+      },
+      { merge: true },
+    );
+  } catch {
+    // Silent fallback to MongoDB state if Firestore update fails.
+  }
+};
+
+const reactivateUser = async ({ uid, email }) => {
+  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
+  if (!normalizedUid) {
+    throw new ApiError(400, "uid is required for reactivation.");
+  }
+
+  const normalizedEmail = normalizeEmail(email);
+
+  try {
+    await User.findOneAndUpdate(
+      { uid: normalizedUid },
+      {
+        $set: {
+          status: "active",
+          deletedDate: null,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+  } catch {
+    // Silent fallback to Firestore update.
+  }
+
+  try {
+    await usersCollection.doc(normalizedUid).set(
+      {
+        uid: normalizedUid,
+        ...(normalizedEmail ? { email: normalizedEmail } : {}),
+        status: "active",
+        deletedDate: null,
+      },
+      { merge: true },
+    );
+  } catch {
+    // Silent fallback to MongoDB state if Firestore update fails.
+  }
+};
+
 export const userService = {
   deleteUserRecord,
   getMongoUserByEmail,
   getMongoUserByUid,
+  getRawUserByEmail,
+  getRawUserByUid,
   getUserByUid,
+  reactivateUser,
+  softDeleteUser,
   updateReferralCode,
   updateProfile,
   upsertUserProfile,

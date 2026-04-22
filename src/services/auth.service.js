@@ -16,6 +16,17 @@ const validateIdTokenPayload = (payload, { requireFullName = false } = {}) => {
   }
 };
 
+const ACCOUNT_DELETED_CODE = "ACCOUNT_DELETED";
+
+const buildAccountDeletedError = (statusCode = 409) =>
+  new ApiError(
+    statusCode,
+    "Your account is deleted. Do you want to reactivate your account?",
+    null,
+    ACCOUNT_DELETED_CODE,
+    { canReactivate: true },
+  );
+
 const getUserRecordFromToken = async (idToken) => {
   try {
     const decodedToken = await auth.verifyIdToken(idToken);
@@ -110,6 +121,21 @@ const registerUser = async (payload) => {
   validateIdTokenPayload(payload, { requireFullName: true });
 
   const { userRecord } = await getUserRecordFromToken(payload.idToken);
+  const existingRawByUid = await userService.getRawUserByUid(userRecord.uid);
+  const existingRawByEmail = existingRawByUid
+    ? null
+    : await userService.getRawUserByEmail(userRecord.email);
+  const deletedProfile =
+    existingRawByUid?.status === "deleted"
+      ? existingRawByUid
+      : existingRawByEmail?.status === "deleted"
+        ? existingRawByEmail
+        : null;
+
+  if (deletedProfile) {
+    throw buildAccountDeletedError(409);
+  }
+
   const currentUserProfile = await userService.getUserByUid(userRecord.uid);
   const validationResult = await validateReferralAssignment({
     userEmail: userRecord.email,
@@ -136,6 +162,28 @@ const loginUser = async (payload) => {
   validateIdTokenPayload(payload);
 
   const { userRecord } = await getUserRecordFromToken(payload.idToken);
+  const shouldReactivate = payload?.reactivate === true;
+  const existingRawByUid = await userService.getRawUserByUid(userRecord.uid);
+  const existingRawByEmail = existingRawByUid
+    ? null
+    : await userService.getRawUserByEmail(userRecord.email);
+  const deletedProfile =
+    existingRawByUid?.status === "deleted"
+      ? existingRawByUid
+      : existingRawByEmail?.status === "deleted"
+        ? existingRawByEmail
+        : null;
+
+  if (deletedProfile && !shouldReactivate) {
+    throw buildAccountDeletedError(409);
+  }
+
+  if (deletedProfile && shouldReactivate) {
+    await userService.reactivateUser({
+      uid: userRecord.uid,
+      email: userRecord.email,
+    });
+  }
 
   return userService.upsertUserProfile({
     uid: userRecord.uid,
@@ -206,16 +254,17 @@ const applyReferralCode = async ({ uid, referralCode }) => {
   });
 };
 
-const deleteUser = async (uid) => {
-  try {
-    await auth.deleteUser(uid);
-  } catch (error) {
-    if (error.code !== "auth/user-not-found") {
-      throw new ApiError(500, "Failed to delete user from Firebase Auth.");
-    }
+const deleteUser = async ({ uid, email }) => {
+  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
+
+  if (!normalizedUid) {
+    throw new ApiError(400, "uid is required.");
   }
 
-  await userService.deleteUserRecord(uid);
+  await userService.softDeleteUser({
+    uid: normalizedUid,
+    email,
+  });
 };
 
 export const authService = {
