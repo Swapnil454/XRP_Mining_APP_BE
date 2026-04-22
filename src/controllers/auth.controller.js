@@ -70,7 +70,10 @@ const applyReferralCode = asyncHandler(async (req, res) => {
 });
 
 const deleteAccount = asyncHandler(async (req, res) => {
-  await authService.deleteUser(req.user.uid);
+  await authService.deleteUser({
+    uid: req.user?.uid,
+    email: req.user?.email,
+  });
 
   res.status(200).json({
     success: true,

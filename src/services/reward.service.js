@@ -440,6 +440,51 @@ const assertRewardCoreIntegrity = (reward, now = new Date()) => {
   };
 };
 
+const assertRewardRelaxedTimelineIntegrity = (reward, now = new Date()) => {
+  const coreState = assertRewardCoreIntegrity(reward, now);
+  const safeNow = isValidDate(now) ? now : new Date();
+  const nowWithDrift = safeNow.getTime() + TIMESTAMP_DRIFT_MS;
+
+  if (!isValidDate(reward.currentMultiplierStartTime)) {
+    throw new ApiError(
+      409,
+      "Mining session is corrupted: invalid currentMultiplierStartTime.",
+    );
+  }
+
+  if (reward.currentMultiplierStartTime.getTime() > nowWithDrift) {
+    throw new ApiError(
+      409,
+      "Mining session is corrupted: currentMultiplierStartTime is in the future.",
+    );
+  }
+
+  if (
+    reward.currentMultiplierStartTime.getTime() + TIMESTAMP_DRIFT_MS <
+    reward.miningStartTime.getTime()
+  ) {
+    throw new ApiError(
+      409,
+      "Mining session is corrupted: currentMultiplierStartTime is before miningStartTime.",
+    );
+  }
+
+  const maxDeltaSeconds = coreState.selectedHour * SECONDS_PER_HOUR;
+  const multiplierDeltaSeconds = toSeconds(
+    reward.miningStartTime,
+    reward.currentMultiplierStartTime,
+  );
+
+  if (multiplierDeltaSeconds > maxDeltaSeconds) {
+    throw new ApiError(
+      409,
+      "Mining session is corrupted: currentMultiplierStartTime exceeds the selected mining window.",
+    );
+  }
+
+  return coreState;
+};
+
 const shouldSyncSnapshotToStorage = ({ reward, snapshot, now }) => {
   const storedCurrentPoints = Number(reward.currentMiningPoints || 0);
   const storedTotalEarned = Number(reward.totalEarned || 0);
@@ -597,10 +642,8 @@ const buildStrictRewardSnapshot = (reward, now = new Date()) => {
 };
 
 const buildRelaxedRewardSnapshot = (reward, now = new Date()) => {
-  const { selectedHour, baseRate, multiplier } = assertRewardCoreIntegrity(
-    reward,
-    now,
-  );
+  const { selectedHour, baseRate, multiplier } =
+    assertRewardRelaxedTimelineIntegrity(reward, now);
 
   const elapsedSeconds = toSeconds(reward.miningStartTime, now);
   const requiredSeconds = selectedHour * SECONDS_PER_HOUR;
@@ -911,6 +954,8 @@ const boostMining = async ({ uid, email, multiplier }) => {
 
       if (timelineMode === REWARD_TIMELINE_MODES.STRICT) {
         assertRewardTimelineIntegrity(activeReward, now);
+      } else {
+        assertRewardRelaxedTimelineIntegrity(activeReward, now);
       }
 
       const snapshot = buildRewardSnapshotWithMode(
