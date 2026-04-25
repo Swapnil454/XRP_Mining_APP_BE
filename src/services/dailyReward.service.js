@@ -1,5 +1,6 @@
 import DailyReward from "../models/dailyReward.model.js";
 import GlobalSetting from "../models/globalSetting.model.js";
+import Reward from "../models/reward.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
 import { loadDollarRateConfig } from "./rateConfig.service.js";
@@ -112,6 +113,16 @@ const getNextUtcMidnight = (date) => {
   return new Date(getUtcDayStartMs(normalized) + ONE_DAY_IN_MS);
 };
 
+const getCurrentUtcDayWindow = (date = new Date()) => {
+  const normalized = toValidDate(date) || new Date();
+  const startMs = getUtcDayStartMs(normalized);
+
+  return {
+    start: new Date(startMs),
+    end: new Date(startMs + ONE_DAY_IN_MS),
+  };
+};
+
 const getUtcDayDiff = (from, to) => {
   const normalizedFrom = toValidDate(from);
   const normalizedTo = toValidDate(to);
@@ -124,6 +135,40 @@ const getUtcDayDiff = (from, to) => {
   const toStart = getUtcDayStartMs(normalizedTo);
 
   return Math.floor((toStart - fromStart) / ONE_DAY_IN_MS);
+};
+
+const hasStartedMiningToday = async ({ email, now = new Date() }) => {
+  const { start, end } = getCurrentUtcDayWindow(now);
+
+  const existingMiningSession = await Reward.exists({
+    email,
+    miningStartTime: {
+      $gte: start,
+      $lt: end,
+    },
+  });
+
+  return Boolean(existingMiningSession);
+};
+
+const assertMiningStartedToday = async ({ email, now = new Date() }) => {
+  const startedMiningToday = await hasStartedMiningToday({ email, now });
+
+  if (!startedMiningToday) {
+    throw new ApiError(
+      403,
+      "Start mining today to unlock this daily reward.",
+      null,
+      "MINING_START_REQUIRED",
+      {
+        hasStartedMiningToday: false,
+        rewardUnlockRequirement: "start_mining_today",
+        timezone: "UTC",
+      },
+    );
+  }
+
+  return true;
 };
 
 const buildInitialClaimState = () => ({
@@ -295,6 +340,8 @@ const claimDailyReward = async ({ uid, email, day, plan = DEFAULT_PLAN }) => {
     loadDailyRewardInputs(resolvedPlan),
   ]);
 
+  await assertMiningStartedToday({ email: resolvedEmail });
+
   if (parsedDay > rewardInputs.planValues.length) {
     throw new ApiError(
       400,
@@ -392,6 +439,7 @@ const getDailyRewardConfig = async ({ uid, email, plan = DEFAULT_PLAN } = {}) =>
   const rewardInputs = await loadDailyRewardInputs(resolvedPlan);
   const cycleDays = rewardInputs.planValues.length;
   const resolvedEmail = await resolveUserEmail({ uid, email });
+  const startedMiningToday = await hasStartedMiningToday({ email: resolvedEmail });
 
   const recentClaims = await DailyReward.find({
     email: resolvedEmail,
@@ -409,7 +457,8 @@ const getDailyRewardConfig = async ({ uid, email, plan = DEFAULT_PLAN } = {}) =>
   const rewards = rewardInputs.planValues.map((usdAmount, index) => {
     const dayNumber = index + 1;
     const isClaimedInCurrentCycle = claimState.claimedDaysInCurrentCycle.includes(dayNumber);
-    const isUnlocked = claimState.canClaimNow && dayNumber === claimState.nextClaimDay;
+    const isEligibleByCycle = claimState.canClaimNow && dayNumber === claimState.nextClaimDay;
+    const isUnlocked = isEligibleByCycle;
 
     return {
       day: dayNumber,
@@ -418,6 +467,7 @@ const getDailyRewardConfig = async ({ uid, email, plan = DEFAULT_PLAN } = {}) =>
       isLocked: !isUnlocked,
       isUnlocked,
       isClaimedInCurrentCycle,
+      unlockRequirementMet: startedMiningToday,
     };
   });
 
@@ -430,6 +480,8 @@ const getDailyRewardConfig = async ({ uid, email, plan = DEFAULT_PLAN } = {}) =>
     lastClaimAt: claimState.lastClaimAt,
     nextClaimAt: claimState.nextClaimAt ? claimState.nextClaimAt.toISOString() : null,
     remainingMs: claimState.remainingMs,
+    hasStartedMiningToday: startedMiningToday,
+    rewardUnlockRequirement: "start_mining_today",
     rewards,
   };
 };
