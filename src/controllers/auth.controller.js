@@ -1,8 +1,31 @@
 import { authService } from "../services/auth.service.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
+const getIdTokenFromRequest = (req) => {
+  const authorizationHeader = req.headers?.authorization;
+
+  if (
+    typeof authorizationHeader === "string" &&
+    authorizationHeader.startsWith("Bearer ")
+  ) {
+    const headerToken = authorizationHeader.slice(7).trim();
+    if (headerToken) {
+      return headerToken;
+    }
+  }
+
+  if (typeof req.body?.idToken === "string" && req.body.idToken.trim()) {
+    return req.body.idToken.trim();
+  }
+
+  return undefined;
+};
+
 const register = asyncHandler(async (req, res) => {
-  const user = await authService.registerUser(req.body);
+  const user = await authService.registerUser({
+    ...req.body,
+    idToken: getIdTokenFromRequest(req),
+  });
 
   res.status(201).json({
     success: true,
@@ -14,7 +37,10 @@ const register = asyncHandler(async (req, res) => {
 });
 
 const login = asyncHandler(async (req, res) => {
-  const user = await authService.loginUser(req.body);
+  const user = await authService.loginUser({
+    ...req.body,
+    idToken: getIdTokenFromRequest(req),
+  });
 
   res.status(200).json({
     success: true,

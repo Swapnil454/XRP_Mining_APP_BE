@@ -2,17 +2,9 @@ import { auth } from "../config/firebaseAdmin.js";
 import { userService } from "./user.service.js";
 import { ApiError } from "../utils/ApiError.js";
 
-const validateIdTokenPayload = (payload, { requireFullName = false } = {}) => {
+const validateIdTokenPayload = (payload) => {
   if (!payload?.idToken || typeof payload.idToken !== "string") {
     throw new ApiError(400, "Firebase idToken is required.");
-  }
-
-  if (requireFullName) {
-    const fullName = payload.fullName?.trim();
-
-    if (!fullName || fullName.length < 2) {
-      throw new ApiError(400, "Full name must be at least 2 characters long.");
-    }
   }
 };
 
@@ -118,9 +110,16 @@ const validateReferralAssignment = async ({
 };
 
 const registerUser = async (payload) => {
-  validateIdTokenPayload(payload, { requireFullName: true });
+  validateIdTokenPayload(payload);
 
   const { userRecord } = await getUserRecordFromToken(payload.idToken);
+  const resolvedFullName =
+    payload.fullName?.trim() || userRecord.displayName?.trim() || "";
+
+  if (resolvedFullName.length < 2) {
+    throw new ApiError(400, "Full name must be at least 2 characters long.");
+  }
+
   const existingRawByUid = await userService.getRawUserByUid(userRecord.uid);
   const existingRawByEmail = existingRawByUid
     ? null
@@ -149,7 +148,7 @@ const registerUser = async (payload) => {
   return userService.upsertUserProfile({
     uid: userRecord.uid,
     email: userRecord.email,
-    fullName: payload.fullName?.trim(),
+    fullName: resolvedFullName,
     displayName: userRecord.displayName,
     referralCode: resolvedReferralCode,
     emailVerified: userRecord.emailVerified,
