@@ -4,18 +4,11 @@ import { ApiError } from "../utils/ApiError.js";
 
 const ACCOUNT_DELETED_CODE = "ACCOUNT_DELETED";
 const ACCOUNT_BANNED_CODE = "ACCOUNT_BANNED";
+const ACCOUNT_ALREADY_EXISTS_CODE = "ACCOUNT_ALREADY_EXISTS";
 
-const validateIdTokenPayload = (payload, { requireFullName = false } = {}) => {
+const validateIdTokenPayload = (payload) => {
   if (!payload?.idToken || typeof payload.idToken !== "string") {
     throw new ApiError(400, "Firebase idToken is required.");
-  }
-
-  if (requireFullName) {
-    const fullName = payload.fullName?.trim();
-
-    if (!fullName || fullName.length < 2) {
-      throw new ApiError(400, "Full name must be at least 2 characters long.");
-    }
   }
 };
 
@@ -38,6 +31,12 @@ const buildAccountBannedError = (
     bannedReason: accountState?.bannedReason || "",
     reportOnlyAccess: true,
   });
+
+const buildAccountAlreadyExistsError = (
+  statusCode = 409,
+  message = "An account with this email already exists. Please sign in instead.",
+) =>
+  new ApiError(statusCode, message, null, ACCOUNT_ALREADY_EXISTS_CODE);
 
 const resolveStatusFromRawCandidates = (byUid, byEmail) => {
   const candidateByUid = userService.resolveUserAuthState(byUid);
@@ -144,9 +143,16 @@ const validateReferralAssignment = async ({
 };
 
 const registerUser = async (payload) => {
-  validateIdTokenPayload(payload, { requireFullName: true });
+  validateIdTokenPayload(payload);
 
   const { userRecord } = await getUserRecordFromToken(payload.idToken);
+  const resolvedFullName =
+    payload.fullName?.trim() || userRecord.displayName?.trim() || "";
+
+  if (!resolvedFullName || resolvedFullName.length < 2) {
+    throw new ApiError(400, "Full name must be at least 2 characters long.");
+  }
+
   const existingRawByUid = await userService.getRawUserByUid(userRecord.uid);
   const existingRawByEmail = existingRawByUid
     ? null
@@ -169,6 +175,10 @@ const registerUser = async (payload) => {
     );
   }
 
+  if (accountState.status === "active" && accountState.rawUser) {
+    throw buildAccountAlreadyExistsError();
+  }
+
   const currentUserProfile = await userService.getUserByUid(userRecord.uid);
   const validationResult = await validateReferralAssignment({
     userEmail: userRecord.email,
@@ -182,7 +192,7 @@ const registerUser = async (payload) => {
   return userService.upsertUserProfile({
     uid: userRecord.uid,
     email: userRecord.email,
-    fullName: payload.fullName?.trim(),
+    fullName: resolvedFullName,
     displayName: userRecord.displayName,
     referralCode: resolvedReferralCode,
     emailVerified: userRecord.emailVerified,
@@ -322,9 +332,11 @@ const deleteUser = async ({ uid, email }) => {
 };
 
 export const authService = {
+  ACCOUNT_ALREADY_EXISTS_CODE,
   ACCOUNT_BANNED_CODE,
   ACCOUNT_DELETED_CODE,
   applyReferralCode,
+  buildAccountAlreadyExistsError,
   buildAccountBannedError,
   buildAccountDeletedError,
   deleteUser,
