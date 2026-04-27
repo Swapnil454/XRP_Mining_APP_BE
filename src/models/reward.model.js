@@ -227,8 +227,9 @@ const rewardSchema = new mongoose.Schema(
 rewardSchema.index(
   { email: 1 },
   {
+    name: "uniq_active_mining_email",
     unique: true,
-    partialFilterExpression: { isActive: true },
+    partialFilterExpression: { isActive: true, status: "mining" },
   },
 );
 rewardSchema.index({ email: 1, createdAt: -1 });

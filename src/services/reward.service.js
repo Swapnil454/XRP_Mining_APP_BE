@@ -24,6 +24,7 @@ const REWARD_TIMELINE_MODES = {
   STRICT: "strict",
   RELAXED: "relaxed",
 };
+const REWARD_HISTORICAL_STATUSES = ["claimed", "withdrawn"];
 
 const roundToXrpPrecision = (value) =>
   Number(Number(value).toFixed(XRP_DECIMALS));
@@ -1090,7 +1091,6 @@ const claimMining = async ({ uid, email }) => {
       );
 
       activeReward.status = "claimed";
-      activeReward.isActive = false;
       activeReward.totalEarned = claimedAmount;
       activeReward.currentMiningPoints = claimedAmount;
       activeReward.claimDate = now;
@@ -1130,7 +1130,11 @@ const claimMining = async ({ uid, email }) => {
 const getRewardHistory = async ({ uid, email, page, limit }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
   const paginationInput = parsePaginationQuery({ page, limit });
-  const match = { email: resolvedEmail };
+  const match = {
+    email: resolvedEmail,
+    status: { $in: REWARD_HISTORICAL_STATUSES },
+    isActive: true,
+  };
 
   const [totalItems, rewards] = await Promise.all([
     Reward.countDocuments(match),

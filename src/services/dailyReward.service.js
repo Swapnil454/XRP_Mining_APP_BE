@@ -11,6 +11,7 @@ const DEFAULT_PLAN = "Free";
 const XRP_DECIMALS = 10;
 const DAILY_REWARD_CYCLE_DAYS = 7;
 const ONE_DAY_IN_MS = 24 * 60 * 60 * 1000;
+const DAILY_REWARD_HISTORICAL_STATUSES = ["claimed", "withdrawn"];
 
 const normalizePlanValues = (dailyRewardValues, plan) => {
   if (!dailyRewardValues) {
@@ -413,7 +414,11 @@ const claimDailyReward = async ({ uid, email, day, plan = DEFAULT_PLAN }) => {
 const getMyDailyRewards = async ({ uid, email, page, limit }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
   const paginationInput = parsePaginationQuery({ page, limit });
-  const match = { email: resolvedEmail };
+  const match = {
+    email: resolvedEmail,
+    status: { $in: DAILY_REWARD_HISTORICAL_STATUSES },
+    isActive: true,
+  };
 
   const [totalItems, rewards] = await Promise.all([
     DailyReward.countDocuments(match),

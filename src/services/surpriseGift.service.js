@@ -7,6 +7,7 @@ import { userService } from "./user.service.js";
 
 const SURPRISE_GIFT_CONFIG_TYPE = "SURPRISE_GIFT_CONFIG";
 const XRP_DECIMALS = 10;
+const SURPRISE_GIFT_HISTORICAL_STATUSES = ["claimed", "withdrawn"];
 
 const roundToXrpPrecision = (value) =>
   Number(Number(value).toFixed(XRP_DECIMALS));
@@ -197,7 +198,11 @@ const getSurpriseGiftStatus = async ({ uid, email }) => {
 const getMySurpriseGifts = async ({ uid, email, page, limit }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
   const paginationInput = parsePaginationQuery({ page, limit });
-  const match = { email: resolvedEmail };
+  const match = {
+    email: resolvedEmail,
+    status: { $in: SURPRISE_GIFT_HISTORICAL_STATUSES },
+    isActive: true,
+  };
 
   const [totalItems, surpriseGifts] = await Promise.all([
     SurpriseGift.countDocuments(match),
