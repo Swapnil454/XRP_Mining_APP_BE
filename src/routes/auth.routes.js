@@ -8,6 +8,7 @@ const router = Router();
 
 router.post("/register", authController.register);
 router.post("/login", authController.login);
+router.post("/reactivate", authController.reactivate);
 router.get("/me", authenticate, authController.me);
 router.patch(
   "/me",

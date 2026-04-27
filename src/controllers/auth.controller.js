@@ -51,6 +51,21 @@ const login = asyncHandler(async (req, res) => {
   });
 });
 
+const reactivate = asyncHandler(async (req, res) => {
+  const user = await authService.reactivateUserAccount({
+    ...req.body,
+    idToken: getIdTokenFromRequest(req),
+  });
+
+  res.status(200).json({
+    success: true,
+    message: "Account reactivated successfully.",
+    data: {
+      user,
+    },
+  });
+});
+
 const me = asyncHandler(async (req, res) => {
   const user = await authService.getAuthenticatedUser(req.user.uid);
 
@@ -110,6 +125,7 @@ const deleteAccount = asyncHandler(async (req, res) => {
 export const authController = {
   register,
   login,
+  reactivate,
   me,
   updateMe,
   applyReferralCode,

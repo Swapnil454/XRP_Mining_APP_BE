@@ -191,6 +191,10 @@ const buildUserProfilePayload = ({
   referralCode,
   photoURL,
   providerIds,
+  status,
+  bannedDate,
+  bannedReason,
+  deletedDate,
 }) => {
   const normalizedEmail =
     normalizeEmail(email) || normalizeEmail(existingUser?.email);
@@ -209,10 +213,17 @@ const buildUserProfilePayload = ({
       existingAccountType: existingUser?.accountType,
     }),
     referredBy: normalizedReferredBy,
-    status: existingUser?.status || "active",
-    bannedDate: existingUser?.bannedDate || null,
-    bannedReason: existingUser?.bannedReason || "",
-    deletedDate: existingUser?.deletedDate || null,
+    status: status || existingUser?.status || "active",
+    bannedDate:
+      bannedDate !== undefined ? bannedDate : existingUser?.bannedDate || null,
+    bannedReason:
+      bannedReason !== undefined
+        ? bannedReason
+        : existingUser?.bannedReason || "",
+    deletedDate:
+      deletedDate !== undefined
+        ? deletedDate
+        : existingUser?.deletedDate || null,
     createdDate: existingUser?.createdDate || new Date(),
     imageUrl: existingUser?.imageUrl || photoURL || null,
     devices: Array.isArray(existingUser?.devices) ? existingUser.devices : [],
@@ -411,6 +422,10 @@ const upsertUserProfile = async (userInput) => {
     referralCode: userInput.referralCode,
     photoURL: userInput.photoURL,
     providerIds: userInput.providerIds,
+    status: userInput.status,
+    bannedDate: userInput.bannedDate,
+    bannedReason: userInput.bannedReason,
+    deletedDate: userInput.deletedDate,
   });
 
   const firestorePayload = buildFirestoreUserPayload(userProfile);
@@ -753,12 +768,19 @@ const reactivateUser = async ({ uid, email }) => {
   }
 
   const normalizedEmail = normalizeEmail(email);
+  const mongoFilter = normalizedEmail
+    ? {
+        $or: [{ uid: normalizedUid }, { email: normalizedEmail }],
+      }
+    : { uid: normalizedUid };
 
   try {
     await User.findOneAndUpdate(
-      { uid: normalizedUid },
+      mongoFilter,
       {
         $set: {
+          uid: normalizedUid,
+          ...(normalizedEmail ? { email: normalizedEmail } : {}),
           status: "active",
           bannedReason: "",
           bannedDate: null,

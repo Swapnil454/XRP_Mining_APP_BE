@@ -198,6 +198,10 @@ const registerUser = async (payload) => {
     emailVerified: userRecord.emailVerified,
     photoURL: userRecord.photoURL,
     providerIds: mapProviderIds(userRecord),
+    status: "active",
+    bannedDate: null,
+    bannedReason: "",
+    deletedDate: null,
   });
 };
 
@@ -242,6 +246,51 @@ const loginUser = async (payload) => {
     emailVerified: userRecord.emailVerified,
     photoURL: userRecord.photoURL,
     providerIds: mapProviderIds(userRecord),
+    status: "active",
+    bannedDate: null,
+    bannedReason: "",
+    deletedDate: null,
+  });
+};
+
+const reactivateUserAccount = async (payload) => {
+  validateIdTokenPayload(payload);
+
+  const { userRecord } = await getUserRecordFromToken(payload.idToken);
+  const existingRawByUid = await userService.getRawUserByUid(userRecord.uid);
+  const existingRawByEmail = existingRawByUid
+    ? null
+    : await userService.getRawUserByEmail(userRecord.email);
+
+  const accountState = resolveStatusFromRawCandidates(
+    existingRawByUid,
+    existingRawByEmail,
+  );
+
+  if (accountState.status === "banned") {
+    throw buildAccountBannedError(
+      accountState,
+      403,
+      "Your account is banned and can only submit/view reports.",
+    );
+  }
+
+  await userService.reactivateUser({
+    uid: userRecord.uid,
+    email: userRecord.email,
+  });
+
+  return userService.upsertUserProfile({
+    uid: userRecord.uid,
+    email: userRecord.email,
+    displayName: userRecord.displayName,
+    emailVerified: userRecord.emailVerified,
+    photoURL: userRecord.photoURL,
+    providerIds: mapProviderIds(userRecord),
+    status: "active",
+    bannedDate: null,
+    bannedReason: "",
+    deletedDate: null,
   });
 };
 
@@ -269,6 +318,10 @@ const getAuthenticatedUser = async (uid) => {
     emailVerified: userRecord.emailVerified,
     photoURL: userRecord.photoURL,
     providerIds: mapProviderIds(userRecord),
+    status: "active",
+    bannedDate: null,
+    bannedReason: "",
+    deletedDate: null,
   });
 };
 
@@ -342,6 +395,7 @@ export const authService = {
   deleteUser,
   getAuthenticatedUser,
   loginUser,
+  reactivateUserAccount,
   registerUser,
   updateAuthenticatedUserProfile,
 };
