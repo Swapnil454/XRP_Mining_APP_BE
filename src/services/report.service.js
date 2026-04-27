@@ -6,10 +6,44 @@ const generateTicketId = () => {
   return `RPT${num}`;
 };
 
-const submitReport = async ({ userId, issueType, description, priority, allowContact, contactEmail, contactPhone, evidenceUrls }) => {
+const normalizeBanSnapshot = (banSnapshot) => {
+  if (!banSnapshot || typeof banSnapshot !== "object") {
+    return null;
+  }
+
+  const bannedReason =
+    typeof banSnapshot.bannedReason === "string"
+      ? banSnapshot.bannedReason.trim()
+      : "";
+
+  const bannedDateRaw =
+    typeof banSnapshot.bannedDate === "string" ? banSnapshot.bannedDate : null;
+  const parsedDate = bannedDateRaw ? new Date(bannedDateRaw) : null;
+
+  return {
+    bannedReason,
+    bannedDate:
+      parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null,
+  };
+};
+
+const submitReport = async ({
+  userId,
+  issueType,
+  description,
+  priority,
+  allowContact,
+  contactEmail,
+  contactPhone,
+  evidenceUrls,
+  contextType,
+  banSnapshot,
+}) => {
   if (!userId || !issueType || !description) {
     throw new ApiError(400, "User ID, issue type, and description are required.");
   }
+
+  const resolvedContextType = contextType === "ban_appeal" ? "ban_appeal" : "general";
 
   const ticketId = generateTicketId();
 
@@ -23,6 +57,11 @@ const submitReport = async ({ userId, issueType, description, priority, allowCon
     contactEmail: contactEmail || null,
     contactPhone: contactPhone || null,
     evidenceUrls: evidenceUrls || [],
+    contextType: resolvedContextType,
+    banSnapshot:
+      resolvedContextType === "ban_appeal"
+        ? normalizeBanSnapshot(banSnapshot)
+        : null,
   });
 
   return report;

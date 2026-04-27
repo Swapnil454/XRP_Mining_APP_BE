@@ -53,6 +53,22 @@ const reportSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    contextType: {
+      type: String,
+      enum: ["general", "ban_appeal"],
+      default: "general",
+    },
+    banSnapshot: {
+      bannedDate: {
+        type: Date,
+        default: null,
+      },
+      bannedReason: {
+        type: String,
+        default: "",
+        trim: true,
+      },
+    },
   },
   {
     collection: "reports",

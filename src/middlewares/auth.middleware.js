@@ -1,11 +1,10 @@
 import { auth } from "../config/firebaseAdmin.js";
+import { authService } from "../services/auth.service.js";
 import { userService } from "../services/user.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
-export const authenticate = asyncHandler(async (req, _res, next) => {
-  const authorizationHeader = req.headers.authorization;
-
+const verifyTokenAndLoadAuthState = async (authorizationHeader) => {
   if (!authorizationHeader?.startsWith("Bearer ")) {
     throw new ApiError(401, "Authorization token is required.");
   }
@@ -16,17 +15,28 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     throw new ApiError(401, "Authorization token is required.");
   }
 
-  try {
-    const decodedToken = await auth.verifyIdToken(idToken);
-    const rawUser = await userService.getRawUserByUid(decodedToken.uid);
+  const decodedToken = await auth.verifyIdToken(idToken);
+  const accountState = await userService.getUserAuthStateByUid(decodedToken.uid);
 
-    if (rawUser?.status === "deleted") {
-      throw new ApiError(
+  return { accountState, decodedToken };
+};
+
+export const authenticateNormal = asyncHandler(async (req, _res, next) => {
+  const authorizationHeader = req.headers.authorization;
+
+  try {
+    const { decodedToken, accountState } =
+      await verifyTokenAndLoadAuthState(authorizationHeader);
+
+    if (accountState.status === "deleted") {
+      throw authService.buildAccountDeletedError(403);
+    }
+
+    if (accountState.status === "banned") {
+      throw authService.buildAccountBannedError(
+        accountState,
         403,
-        "Your account is deleted. Please reactivate your account to continue.",
-        null,
-        "ACCOUNT_DELETED",
-        { canReactivate: true },
+        "Your account is banned and can only submit/view reports.",
       );
     }
 
@@ -40,3 +50,28 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     throw new ApiError(401, "Invalid or expired authorization token.");
   }
 });
+
+export const authenticateReportAccess = asyncHandler(async (req, _res, next) => {
+  const authorizationHeader = req.headers.authorization;
+
+  try {
+    const { decodedToken, accountState } =
+      await verifyTokenAndLoadAuthState(authorizationHeader);
+
+    if (accountState.status === "deleted") {
+      throw authService.buildAccountDeletedError(403);
+    }
+
+    req.user = decodedToken;
+    req.accountState = accountState;
+    next();
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+
+    throw new ApiError(401, "Invalid or expired authorization token.");
+  }
+});
+
+export const authenticate = authenticateNormal;

@@ -1,6 +1,7 @@
 import { Router } from "express";
 
 import authRoutes from "./auth.routes.js";
+import adminRoutes from "./admin.routes.js";
 import balanceRoutes from "./balance.routes.js";
 import contactRoutes from "./contact.routes.js";
 import dailyRewardRoutes from "./dailyReward.routes.js";
@@ -21,6 +22,7 @@ router.get("/health", (_req, res) => {
 });
 
 router.use("/auth", authRoutes);
+router.use("/admin", adminRoutes);
 router.use("/balance", balanceRoutes);
 router.use("/contact", contactRoutes);
 router.use("/daily-reward", dailyRewardRoutes);

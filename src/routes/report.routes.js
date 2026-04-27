@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { reportController } from "../controllers/report.controller.js";
-import { authenticate } from "../middlewares/auth.middleware.js";
+import { authenticateReportAccess } from "../middlewares/auth.middleware.js";
 
 const router = Router();
 
-router.use(authenticate);
+router.use(authenticateReportAccess);
 
 // No multer needed — images are uploaded directly from device to Cloudinary.
 // Backend only receives Cloudinary URLs in the JSON body.

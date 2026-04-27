@@ -272,6 +272,12 @@ const mapUserProfileResponse = ({
     photoURL: resolvedPhoto,
     providerIds: normalizedProviderIds,
     referralCode: user?.referredBy || null,
+    status:
+      user?.status === "banned" || user?.status === "deleted"
+        ? user.status
+        : "active",
+    bannedReason: user?.bannedReason || "",
+    bannedDate: toIsoString(user?.bannedDate),
     wallet: buildWalletView({ uid: user?.uid }),
   };
 };
@@ -336,6 +342,27 @@ const getRawUserByEmail = async (email) => {
   }
 
   return getMongoUserByEmail(normalizedEmail, { lean: true });
+};
+
+const resolveUserAuthState = (rawUser) => {
+  const status =
+    rawUser?.status === "banned" || rawUser?.status === "deleted"
+      ? rawUser.status
+      : "active";
+
+  return {
+    status,
+    bannedDate: toIsoString(rawUser?.bannedDate),
+    bannedReason:
+      typeof rawUser?.bannedReason === "string" ? rawUser.bannedReason : "",
+    deletedDate: toIsoString(rawUser?.deletedDate),
+    rawUser: rawUser || null,
+  };
+};
+
+const getUserAuthStateByUid = async (uid) => {
+  const rawUser = await getRawUserByUid(uid);
+  return resolveUserAuthState(rawUser);
 };
 
 const getUserByUid = async (uid) => {
@@ -689,6 +716,8 @@ const softDeleteUser = async ({ uid, email }) => {
         $set: {
           status: "deleted",
           deletedDate: now,
+          bannedReason: "",
+          bannedDate: null,
         },
       },
       {
@@ -707,6 +736,8 @@ const softDeleteUser = async ({ uid, email }) => {
         ...(normalizedEmail ? { email: normalizedEmail } : {}),
         status: "deleted",
         deletedDate: now,
+        bannedReason: "",
+        bannedDate: null,
       },
       { merge: true },
     );
@@ -729,6 +760,8 @@ const reactivateUser = async ({ uid, email }) => {
       {
         $set: {
           status: "active",
+          bannedReason: "",
+          bannedDate: null,
           deletedDate: null,
         },
       },
@@ -747,6 +780,8 @@ const reactivateUser = async ({ uid, email }) => {
         uid: normalizedUid,
         ...(normalizedEmail ? { email: normalizedEmail } : {}),
         status: "active",
+        bannedReason: "",
+        bannedDate: null,
         deletedDate: null,
       },
       { merge: true },
@@ -756,15 +791,134 @@ const reactivateUser = async ({ uid, email }) => {
   }
 };
 
+const banUser = async ({ uid, reason }) => {
+  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
+  const normalizedReason = typeof reason === "string" ? reason.trim() : "";
+
+  if (!normalizedUid) {
+    throw new ApiError(400, "uid is required for ban.");
+  }
+
+  if (!normalizedReason) {
+    throw new ApiError(400, "reason is required for ban.");
+  }
+
+  const existingUser = await getRawUserByUid(normalizedUid);
+  const authState = resolveUserAuthState(existingUser);
+
+  if (authState.status === "deleted") {
+    throw new ApiError(
+      409,
+      "Deleted users cannot be banned. Reactivate first if needed.",
+    );
+  }
+
+  const now = new Date();
+
+  try {
+    await User.findOneAndUpdate(
+      { uid: normalizedUid },
+      {
+        $set: {
+          status: "banned",
+          bannedReason: normalizedReason,
+          bannedDate: now,
+          deletedDate: null,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+  } catch {
+    // Silent fallback to Firestore update.
+  }
+
+  try {
+    await usersCollection.doc(normalizedUid).set(
+      {
+        uid: normalizedUid,
+        status: "banned",
+        bannedReason: normalizedReason,
+        bannedDate: now,
+        deletedDate: null,
+      },
+      { merge: true },
+    );
+  } catch {
+    // Silent fallback to MongoDB state if Firestore update fails.
+  }
+
+  return getUserAuthStateByUid(normalizedUid);
+};
+
+const unbanUser = async ({ uid }) => {
+  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
+
+  if (!normalizedUid) {
+    throw new ApiError(400, "uid is required for unban.");
+  }
+
+  const existingUser = await getRawUserByUid(normalizedUid);
+  const authState = resolveUserAuthState(existingUser);
+
+  if (authState.status === "deleted") {
+    throw new ApiError(
+      409,
+      "Deleted users cannot be unbanned. Reactivate first if needed.",
+    );
+  }
+
+  try {
+    await User.findOneAndUpdate(
+      { uid: normalizedUid },
+      {
+        $set: {
+          status: "active",
+          bannedReason: "",
+          bannedDate: null,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      },
+    );
+  } catch {
+    // Silent fallback to Firestore update.
+  }
+
+  try {
+    await usersCollection.doc(normalizedUid).set(
+      {
+        uid: normalizedUid,
+        status: "active",
+        bannedReason: "",
+        bannedDate: null,
+      },
+      { merge: true },
+    );
+  } catch {
+    // Silent fallback to MongoDB state if Firestore update fails.
+  }
+
+  return getUserAuthStateByUid(normalizedUid);
+};
+
 export const userService = {
+  banUser,
   deleteUserRecord,
   getMongoUserByEmail,
   getMongoUserByUid,
+  getUserAuthStateByUid,
   getRawUserByEmail,
   getRawUserByUid,
   getUserByUid,
   reactivateUser,
+  resolveUserAuthState,
   softDeleteUser,
+  unbanUser,
   updateReferralCode,
   updateProfile,
   upsertUserProfile,
