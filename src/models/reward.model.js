@@ -18,30 +18,6 @@ const multiplierHistorySchema = new mongoose.Schema(
     endTime: {
       type: Date,
       default: null,
-      validate: {
-        validator(value) {
-          if (value === null || value === undefined) {
-            return true;
-          }
-
-          if (!(value instanceof Date) || Number.isNaN(value.getTime())) {
-            return false;
-          }
-
-          if (
-            !(this.startTime instanceof Date) ||
-            Number.isNaN(this.startTime.getTime())
-          ) {
-            return false;
-          }
-
-          return (
-            value.getTime() + TIMESTAMP_DRIFT_MS >= this.startTime.getTime()
-          );
-        },
-        message:
-          "multiplierHistory.endTime must be greater than or equal to startTime.",
-      },
     },
     earnedPoints: {
       type: Number,
