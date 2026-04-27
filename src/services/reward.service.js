@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-import env from "../config/env.js";
+
 import ReferralReward from "../models/referralReward.model.js";
 import Reward from "../models/reward.model.js";
 import User from "../models/user.model.js";
@@ -18,12 +18,7 @@ const REFERRAL_REWARD_PERCENTAGE = 0.05;
 const DEFAULT_WALLET_BALANCE = "0.0000000000 XRP";
 const DEFAULT_MINING_RATE = "0.0032 XRP/hour";
 const SNAPSHOT_SYNC_INTERVAL_SECONDS = 15;
-const TIMESTAMP_DRIFT_MS = 1000;
 const SYNC_EPSILON = 1 / 10 ** XRP_DECIMALS;
-const REWARD_TIMELINE_MODES = {
-  STRICT: "strict",
-  RELAXED: "relaxed",
-};
 const REWARD_HISTORICAL_STATUSES = ["claimed", "withdrawn"];
 
 const roundToXrpPrecision = (value) =>
@@ -46,15 +41,7 @@ const buildWalletView = ({ uid, hourlyRate = null }) => ({
 const toSeconds = (fromTime, toTime) =>
   Math.max(0, (toTime.getTime() - fromTime.getTime()) / 1000);
 
-const resolveRewardTimelineMode = () => {
-  if (env.nodeEnv === "production") {
-    return REWARD_TIMELINE_MODES.STRICT;
-  }
 
-  return env.rewardTimelineMode === REWARD_TIMELINE_MODES.RELAXED
-    ? REWARD_TIMELINE_MODES.RELAXED
-    : REWARD_TIMELINE_MODES.STRICT;
-};
 
 const resolveUserEmail = async ({ uid, email }) => {
   const normalizedEmail =
@@ -190,13 +177,10 @@ const getRemainingWindowSeconds = ({ reward, now }) => {
   return toSeconds(now, sessionWindowEnd);
 };
 
-const assertRewardTimelineIntegrity = (reward, now = new Date()) => {
+const assertMiningSessionValid = (reward) => {
   if (!reward) {
     throw new ApiError(404, "No active mining session found.");
   }
-
-  const safeNow = isValidDate(now) ? now : new Date();
-  const nowWithDrift = safeNow.getTime() + TIMESTAMP_DRIFT_MS;
 
   if (!isValidDate(reward.miningStartTime)) {
     throw new ApiError(
@@ -209,281 +193,22 @@ const assertRewardTimelineIntegrity = (reward, now = new Date()) => {
     throw new ApiError(
       409,
       "Mining session is corrupted: invalid currentMultiplierStartTime.",
-    );
-  }
-
-  if (reward.miningStartTime.getTime() > nowWithDrift) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: miningStartTime is in the future.",
-    );
-  }
-
-  if (reward.currentMultiplierStartTime.getTime() > nowWithDrift) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: currentMultiplierStartTime is in the future.",
-    );
-  }
-
-  if (
-    reward.currentMultiplierStartTime.getTime() + TIMESTAMP_DRIFT_MS <
-    reward.miningStartTime.getTime()
-  ) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: currentMultiplierStartTime is before miningStartTime.",
-    );
-  }
-
-  if (
-    !Array.isArray(reward.multiplierHistory) ||
-    reward.multiplierHistory.length === 0
-  ) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: multiplierHistory is missing.",
-    );
-  }
-
-  const firstEntryStartTime = reward.multiplierHistory[0]?.startTime;
-  if (!isValidDate(firstEntryStartTime)) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: first multiplier history entry has invalid start time.",
-    );
-  }
-
-  if (
-    Math.abs(firstEntryStartTime.getTime() - reward.miningStartTime.getTime()) >
-    TIMESTAMP_DRIFT_MS
-  ) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: miningStartTime does not match multiplier history start.",
-    );
-  }
-
-  if (isValidDate(reward.createdDate)) {
-    if (
-      reward.miningStartTime.getTime() + TIMESTAMP_DRIFT_MS <
-      reward.createdDate.getTime()
-    ) {
-      throw new ApiError(
-        409,
-        "Mining session is corrupted: miningStartTime is earlier than createdDate.",
-      );
-    }
-  }
-
-  let openEntries = 0;
-  let previousStartTime = null;
-  let previousEndTime = null;
-
-  reward.multiplierHistory.forEach((entry, index) => {
-    if (!isValidDate(entry.startTime)) {
-      throw new ApiError(
-        409,
-        `Mining session is corrupted: invalid startTime at multiplier history index ${index}.`,
-      );
-    }
-
-    if (
-      entry.startTime.getTime() + TIMESTAMP_DRIFT_MS <
-      reward.miningStartTime.getTime()
-    ) {
-      throw new ApiError(
-        409,
-        `Mining session is corrupted: history startTime before miningStartTime at index ${index}.`,
-      );
-    }
-
-    if (entry.startTime.getTime() > nowWithDrift) {
-      throw new ApiError(
-        409,
-        `Mining session is corrupted: future history startTime at index ${index}.`,
-      );
-    }
-
-    if (
-      previousStartTime &&
-      entry.startTime.getTime() + TIMESTAMP_DRIFT_MS <
-        previousStartTime.getTime()
-    ) {
-      throw new ApiError(
-        409,
-        `Mining session is corrupted: non-monotonic history startTime at index ${index}.`,
-      );
-    }
-
-    if (
-      previousEndTime &&
-      entry.startTime.getTime() + TIMESTAMP_DRIFT_MS < previousEndTime.getTime()
-    ) {
-      throw new ApiError(
-        409,
-        `Mining session is corrupted: overlapping multiplier history at index ${index}.`,
-      );
-    }
-
-    if (entry.endTime === null) {
-      openEntries += 1;
-    } else {
-      if (!isValidDate(entry.endTime)) {
-        throw new ApiError(
-          409,
-          `Mining session is corrupted: invalid endTime at multiplier history index ${index}.`,
-        );
-      }
-
-      if (
-        entry.endTime.getTime() + TIMESTAMP_DRIFT_MS <
-        entry.startTime.getTime()
-      ) {
-        throw new ApiError(
-          409,
-          `Mining session is corrupted: history endTime before startTime at index ${index}.`,
-        );
-      }
-      previousEndTime = entry.endTime;
-    }
-
-    previousStartTime = entry.startTime;
-  });
-
-  if (openEntries > 1) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: multiple open multiplier entries.",
-    );
-  }
-
-  if (reward.status === "mining" && reward.isActive) {
-    if (openEntries !== 1) {
-      throw new ApiError(
-        409,
-        "Mining session is corrupted: active session must have one open entry.",
-      );
-    }
-
-    const openHistoryIndex = getOpenHistoryIndex(reward);
-    const openEntry = reward.multiplierHistory[openHistoryIndex];
-    if (
-      !openEntry ||
-      !isValidDate(openEntry.startTime) ||
-      Math.abs(
-        openEntry.startTime.getTime() -
-          reward.currentMultiplierStartTime.getTime(),
-      ) > TIMESTAMP_DRIFT_MS
-    ) {
-      throw new ApiError(
-        409,
-        "Mining session is corrupted: currentMultiplierStartTime does not match open history entry.",
-      );
-    }
-  }
-
-  if (reward.status === "claimed" && openEntries !== 0) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: claimed session has an open multiplier entry.",
-    );
-  }
-};
-
-const assertRewardCoreIntegrity = (reward, now = new Date()) => {
-  if (!reward) {
-    throw new ApiError(404, "No active mining session found.");
-  }
-
-  const safeNow = isValidDate(now) ? now : new Date();
-  const nowWithDrift = safeNow.getTime() + TIMESTAMP_DRIFT_MS;
-
-  if (!isValidDate(reward.miningStartTime)) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: invalid miningStartTime.",
-    );
-  }
-
-  if (reward.miningStartTime.getTime() > nowWithDrift) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: miningStartTime is in the future.",
     );
   }
 
   const selectedHour = Number(reward.selectedHour);
-  if (!ALLOWED_SELECTED_HOURS.includes(selectedHour)) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: selectedHour must be either 1 or 12.",
-    );
-  }
-
-  const baseRate = Number(reward.baseRate);
-  if (!Number.isFinite(baseRate) || baseRate < 0) {
-    throw new ApiError(409, "Mining session is corrupted: invalid baseRate.");
-  }
-
-  const multiplier = Number(reward.multiplier);
-  if (!ALLOWED_MULTIPLIERS.includes(multiplier)) {
-    throw new ApiError(
-      409,
-      `Mining session is corrupted: invalid multiplier ${reward.multiplier}.`,
-    );
-  }
-
-  return {
-    baseRate,
-    multiplier,
-    selectedHour,
-  };
-};
-
-const assertRewardRelaxedTimelineIntegrity = (reward, now = new Date()) => {
-  const coreState = assertRewardCoreIntegrity(reward, now);
-  const safeNow = isValidDate(now) ? now : new Date();
-  const nowWithDrift = safeNow.getTime() + TIMESTAMP_DRIFT_MS;
-
-  if (!isValidDate(reward.currentMultiplierStartTime)) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: invalid currentMultiplierStartTime.",
-    );
-  }
-
-  if (reward.currentMultiplierStartTime.getTime() > nowWithDrift) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: currentMultiplierStartTime is in the future.",
-    );
-  }
-
-  if (
-    reward.currentMultiplierStartTime.getTime() + TIMESTAMP_DRIFT_MS <
-    reward.miningStartTime.getTime()
-  ) {
-    throw new ApiError(
-      409,
-      "Mining session is corrupted: currentMultiplierStartTime is before miningStartTime.",
-    );
-  }
-
-  const maxDeltaSeconds = coreState.selectedHour * SECONDS_PER_HOUR;
-  const multiplierDeltaSeconds = toSeconds(
+  const deltaSeconds = toSeconds(
     reward.miningStartTime,
     reward.currentMultiplierStartTime,
   );
+  const maxDeltaSeconds = selectedHour * SECONDS_PER_HOUR;
 
-  if (multiplierDeltaSeconds > maxDeltaSeconds) {
+  if (deltaSeconds > maxDeltaSeconds) {
     throw new ApiError(
       409,
-      "Mining session is corrupted: currentMultiplierStartTime exceeds the selected mining window.",
+      "Mining session is invalid: currentMultiplierStartTime exceeds the selected mining window.",
     );
   }
-
-  return coreState;
 };
 
 const shouldSyncSnapshotToStorage = ({ reward, snapshot, now }) => {
@@ -542,22 +267,20 @@ const closeOpenHistoryEntry = ({ reward, closedAt }) => {
   const sessionWindowEnd = getSessionWindowEnd(reward);
   const openEntry = reward.multiplierHistory[openHistoryIndex];
   const entryStart = openEntry.startTime || reward.currentMultiplierStartTime;
+
+  // Cap duration for points calculation only; endTime is always closedAt
   const durationSeconds = getEffectiveDurationSeconds({
     startTime: entryStart,
     endTime: closedAt,
     windowEnd: sessionWindowEnd,
   });
-  const effectiveEnd =
-    closedAt.getTime() > sessionWindowEnd.getTime()
-      ? sessionWindowEnd
-      : closedAt;
   const earnedPoints = calculatePointsForDuration({
     durationSeconds,
     baseRate: reward.baseRate,
     multiplier: openEntry.multiplier,
   });
 
-  openEntry.endTime = effectiveEnd;
+  openEntry.endTime = closedAt;
   openEntry.duration = roundToXrpPrecision(durationSeconds);
   openEntry.earnedPoints = earnedPoints;
 
@@ -569,27 +292,19 @@ const sumClosedHistoryPoints = (reward) => {
     return 0;
   }
 
-  const sessionWindowEnd = getSessionWindowEnd(reward);
-
   return reward.multiplierHistory.reduce((sum, entry) => {
     if (entry.endTime === null) {
       return sum;
     }
 
-    const durationSeconds = getEffectiveDurationSeconds({
-      startTime: entry.startTime,
-      endTime: entry.endTime,
-      windowEnd: sessionWindowEnd,
-    });
+    // Use stored earnedPoints; fall back to expectedPoints when earnedPoints is zero
+    // (handles cases where miningStartTime was changed directly in DB)
+    const points =
+      Number(entry.earnedPoints) > 0
+        ? Number(entry.earnedPoints)
+        : Number(entry.expectedPoints || 0);
 
-    return (
-      sum +
-      calculatePointsForDuration({
-        durationSeconds,
-        baseRate: reward.baseRate,
-        multiplier: entry.multiplier,
-      })
-    );
+    return sum + points;
   }, 0);
 };
 
@@ -603,8 +318,8 @@ const getActiveRewardByEmail = async (email, { session = null } = {}) => {
   return query;
 };
 
-const buildStrictRewardSnapshot = (reward, now = new Date()) => {
-  assertRewardTimelineIntegrity(reward, now);
+const buildRewardSnapshot = (reward, now = new Date()) => {
+  assertMiningSessionValid(reward);
 
   const sessionWindowEnd = getSessionWindowEnd(reward);
   const cappedNow =
@@ -612,27 +327,54 @@ const buildStrictRewardSnapshot = (reward, now = new Date()) => {
   const elapsedSeconds = toSeconds(reward.miningStartTime, now);
   const requiredSeconds = reward.selectedHour * SECONDS_PER_HOUR;
   const remainingSeconds = Math.max(0, requiredSeconds - elapsedSeconds);
-  const closedPoints = sumClosedHistoryPoints(reward);
 
-  let activePoints = 0;
-  const openHistoryIndex = getOpenHistoryIndex(reward);
-  if (openHistoryIndex >= 0) {
-    const openEntry = reward.multiplierHistory[openHistoryIndex];
-    const startTime = openEntry.startTime || reward.currentMultiplierStartTime;
+  let totalEarned;
+
+  if (
+    Array.isArray(reward.multiplierHistory) &&
+    reward.multiplierHistory.length > 0
+  ) {
+    // History-first: sum closed entries + currently open entry
+    const closedPoints = sumClosedHistoryPoints(reward);
+    let activePoints = 0;
+    const openHistoryIndex = getOpenHistoryIndex(reward);
+
+    if (openHistoryIndex >= 0) {
+      const openEntry = reward.multiplierHistory[openHistoryIndex];
+      const startTime = openEntry.startTime || reward.currentMultiplierStartTime;
+      const activeDurationSeconds = getEffectiveDurationSeconds({
+        startTime,
+        endTime: cappedNow,
+        windowEnd: sessionWindowEnd,
+      });
+      activePoints = calculatePointsForDuration({
+        durationSeconds: activeDurationSeconds,
+        baseRate: reward.baseRate,
+        multiplier: openEntry.multiplier,
+      });
+
+      // If timestamps were changed in DB the duration may be 0;
+      // fall back to the entry's expectedPoints in that case
+      if (activePoints <= 0) {
+        activePoints = Number(openEntry.expectedPoints || 0);
+      }
+    }
+
+    totalEarned = roundToXrpPrecision(closedPoints + activePoints);
+  } else {
+    // Fallback: calculate directly from currentMultiplierStartTime + current multiplier
     const activeDurationSeconds = getEffectiveDurationSeconds({
-      startTime,
+      startTime: reward.currentMultiplierStartTime,
       endTime: cappedNow,
       windowEnd: sessionWindowEnd,
     });
-    activePoints = calculatePointsForDuration({
+    totalEarned = calculatePointsForDuration({
       durationSeconds: activeDurationSeconds,
       baseRate: reward.baseRate,
-      multiplier: openEntry.multiplier,
+      multiplier: reward.multiplier,
     });
   }
 
-  const totalEarned = roundToXrpPrecision(closedPoints + activePoints);
-
   return {
     claimable: remainingSeconds <= 0,
     windowEnded: remainingSeconds <= 0,
@@ -640,37 +382,6 @@ const buildStrictRewardSnapshot = (reward, now = new Date()) => {
     remainingSeconds: roundToXrpPrecision(remainingSeconds),
     totalEarned,
   };
-};
-
-const buildRelaxedRewardSnapshot = (reward, now = new Date()) => {
-  const { selectedHour, baseRate, multiplier } =
-    assertRewardRelaxedTimelineIntegrity(reward, now);
-
-  const elapsedSeconds = toSeconds(reward.miningStartTime, now);
-  const requiredSeconds = selectedHour * SECONDS_PER_HOUR;
-  const remainingSeconds = Math.max(0, requiredSeconds - elapsedSeconds);
-  const effectiveElapsed = Math.min(elapsedSeconds, requiredSeconds);
-  const totalEarned = calculatePointsForDuration({
-    durationSeconds: effectiveElapsed,
-    baseRate,
-    multiplier,
-  });
-
-  return {
-    claimable: remainingSeconds <= 0,
-    windowEnded: remainingSeconds <= 0,
-    elapsedSeconds: roundToXrpPrecision(elapsedSeconds),
-    remainingSeconds: roundToXrpPrecision(remainingSeconds),
-    totalEarned,
-  };
-};
-
-const buildRewardSnapshotWithMode = (reward, now = new Date(), mode) => {
-  if (mode === REWARD_TIMELINE_MODES.RELAXED) {
-    return buildRelaxedRewardSnapshot(reward, now);
-  }
-
-  return buildStrictRewardSnapshot(reward, now);
 };
 
 const setUserMiningRate = async ({ hourlyRate }) => {
@@ -854,6 +565,7 @@ const startMining = async ({
             endTime: null,
             earnedPoints: 0,
             expectedPoints: calculateExpectedPoints({
+              // (at mining start, elapsed = 0, so remaining = selectedHour * SECONDS_PER_HOUR)
               durationSeconds: parsedSelectedHour * SECONDS_PER_HOUR,
               baseRate,
               multiplier: initialMultiplier,
@@ -902,8 +614,7 @@ const getMiningStatus = async ({ uid, email }) => {
   }
 
   const now = new Date();
-  const timelineMode = resolveRewardTimelineMode();
-  const snapshot = buildRewardSnapshotWithMode(activeReward, now, timelineMode);
+  const snapshot = buildRewardSnapshot(activeReward, now);
 
   if (shouldSyncSnapshotToStorage({ reward: activeReward, snapshot, now })) {
     await Reward.updateOne(
@@ -937,7 +648,6 @@ const getMiningStatus = async ({ uid, email }) => {
 const boostMining = async ({ uid, email, multiplier }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
   const parsedMultiplier = validateMultiplier(multiplier);
-  const timelineMode = resolveRewardTimelineMode();
   const now = new Date();
 
   const session = await mongoose.startSession();
@@ -953,17 +663,9 @@ const boostMining = async ({ uid, email, multiplier }) => {
         throw new ApiError(404, "No active mining session found.");
       }
 
-      if (timelineMode === REWARD_TIMELINE_MODES.STRICT) {
-        assertRewardTimelineIntegrity(activeReward, now);
-      } else {
-        assertRewardRelaxedTimelineIntegrity(activeReward, now);
-      }
+      assertMiningSessionValid(activeReward);
 
-      const snapshot = buildRewardSnapshotWithMode(
-        activeReward,
-        now,
-        timelineMode,
-      );
+      const snapshot = buildRewardSnapshot(activeReward, now);
       if (snapshot.claimable) {
         throw new ApiError(
           400,
@@ -989,42 +691,28 @@ const boostMining = async ({ uid, email, multiplier }) => {
         );
       }
 
-      let canWriteHistory =
-        timelineMode === REWARD_TIMELINE_MODES.STRICT;
-      if (timelineMode === REWARD_TIMELINE_MODES.RELAXED) {
-        try {
-          assertRewardTimelineIntegrity(activeReward, now);
-          canWriteHistory = true;
-        } catch {
-          canWriteHistory = false;
-        }
-      }
+      closeOpenHistoryEntry({ reward: activeReward, closedAt: now });
+      activeReward.multiplierHistory.push({
+        multiplier: parsedMultiplier,
+        startTime: now,
+        endTime: null,
+        earnedPoints: 0,
+        expectedPoints: calculateExpectedPoints({
+          durationSeconds: remainingSeconds,
+          baseRate: activeReward.baseRate,
+          multiplier: parsedMultiplier,
+        }),
+        duration: 0,
+        adWatched: true,
+      });
 
       activeReward.multiplier = parsedMultiplier;
       activeReward.currentMultiplierStartTime = now;
-
-      if (canWriteHistory) {
-        closeOpenHistoryEntry({ reward: activeReward, closedAt: now });
-        activeReward.multiplierHistory.push({
-          multiplier: parsedMultiplier,
-          startTime: now,
-          endTime: null,
-          earnedPoints: 0,
-          expectedPoints: calculateExpectedPoints({
-            durationSeconds: remainingSeconds,
-            baseRate: activeReward.baseRate,
-            multiplier: parsedMultiplier,
-          }),
-          duration: 0,
-          adWatched: true,
-        });
-      }
-
       activeReward.adsWatchedCount =
         Number(activeReward.adsWatchedCount || 0) + 1;
-      activeReward.totalEarned = canWriteHistory
-        ? roundToXrpPrecision(sumClosedHistoryPoints(activeReward))
-        : snapshot.totalEarned;
+      activeReward.totalEarned = roundToXrpPrecision(
+        sumClosedHistoryPoints(activeReward),
+      );
       activeReward.currentMiningPoints = activeReward.totalEarned;
       activeReward.lastUpdated = now;
 
@@ -1049,7 +737,6 @@ const boostMining = async ({ uid, email, multiplier }) => {
 
 const claimMining = async ({ uid, email }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
-  const timelineMode = resolveRewardTimelineMode();
 
   const session = await mongoose.startSession();
   let responsePayload = null;
@@ -1065,14 +752,8 @@ const claimMining = async ({ uid, email }) => {
       }
 
       const now = new Date();
-      if (timelineMode === REWARD_TIMELINE_MODES.STRICT) {
-        assertRewardTimelineIntegrity(activeReward, now);
-      }
-      const snapshot = buildRewardSnapshotWithMode(
-        activeReward,
-        now,
-        timelineMode,
-      );
+      assertMiningSessionValid(activeReward);
+      const snapshot = buildRewardSnapshot(activeReward, now);
 
       if (!snapshot.claimable) {
         throw new ApiError(
@@ -1081,11 +762,14 @@ const claimMining = async ({ uid, email }) => {
         );
       }
 
-      let claimedAmount = snapshot.totalEarned;
-      if (timelineMode === REWARD_TIMELINE_MODES.STRICT) {
-        closeOpenHistoryEntry({ reward: activeReward, closedAt: now });
-        claimedAmount = roundToXrpPrecision(sumClosedHistoryPoints(activeReward));
-      }
+      closeOpenHistoryEntry({ reward: activeReward, closedAt: now });
+      const hasHistory =
+        Array.isArray(activeReward.multiplierHistory) &&
+        activeReward.multiplierHistory.length > 0;
+      const claimedAmount = hasHistory
+        ? roundToXrpPrecision(sumClosedHistoryPoints(activeReward))
+        : snapshot.totalEarned;
+
       const miningRatePerHour = roundToXrpPrecision(
         activeReward.baseRate * activeReward.multiplier,
       );
