@@ -2,13 +2,22 @@ import { auth } from "../config/firebaseAdmin.js";
 import { userService } from "./user.service.js";
 import { ApiError } from "../utils/ApiError.js";
 
-const validateIdTokenPayload = (payload) => {
+const ACCOUNT_DELETED_CODE = "ACCOUNT_DELETED";
+const ACCOUNT_BANNED_CODE = "ACCOUNT_BANNED";
+
+const validateIdTokenPayload = (payload, { requireFullName = false } = {}) => {
   if (!payload?.idToken || typeof payload.idToken !== "string") {
     throw new ApiError(400, "Firebase idToken is required.");
   }
-};
 
-const ACCOUNT_DELETED_CODE = "ACCOUNT_DELETED";
+  if (requireFullName) {
+    const fullName = payload.fullName?.trim();
+
+    if (!fullName || fullName.length < 2) {
+      throw new ApiError(400, "Full name must be at least 2 characters long.");
+    }
+  }
+};
 
 const buildAccountDeletedError = (statusCode = 409) =>
   new ApiError(
@@ -18,6 +27,31 @@ const buildAccountDeletedError = (statusCode = 409) =>
     ACCOUNT_DELETED_CODE,
     { canReactivate: true },
   );
+
+const buildAccountBannedError = (
+  accountState,
+  statusCode = 403,
+  message = "Your account has been banned.",
+) =>
+  new ApiError(statusCode, message, null, ACCOUNT_BANNED_CODE, {
+    bannedDate: accountState?.bannedDate || null,
+    bannedReason: accountState?.bannedReason || "",
+    reportOnlyAccess: true,
+  });
+
+const resolveStatusFromRawCandidates = (byUid, byEmail) => {
+  const candidateByUid = userService.resolveUserAuthState(byUid);
+  if (candidateByUid.status !== "active") {
+    return candidateByUid;
+  }
+
+  const candidateByEmail = userService.resolveUserAuthState(byEmail);
+  if (candidateByEmail.status !== "active") {
+    return candidateByEmail;
+  }
+
+  return candidateByUid.rawUser ? candidateByUid : candidateByEmail;
+};
 
 const getUserRecordFromToken = async (idToken) => {
   try {
@@ -110,29 +144,29 @@ const validateReferralAssignment = async ({
 };
 
 const registerUser = async (payload) => {
-  validateIdTokenPayload(payload);
+  validateIdTokenPayload(payload, { requireFullName: true });
 
   const { userRecord } = await getUserRecordFromToken(payload.idToken);
-  const resolvedFullName =
-    payload.fullName?.trim() || userRecord.displayName?.trim() || "";
-
-  if (resolvedFullName.length < 2) {
-    throw new ApiError(400, "Full name must be at least 2 characters long.");
-  }
-
   const existingRawByUid = await userService.getRawUserByUid(userRecord.uid);
   const existingRawByEmail = existingRawByUid
     ? null
     : await userService.getRawUserByEmail(userRecord.email);
-  const deletedProfile =
-    existingRawByUid?.status === "deleted"
-      ? existingRawByUid
-      : existingRawByEmail?.status === "deleted"
-        ? existingRawByEmail
-        : null;
 
-  if (deletedProfile) {
+  const accountState = resolveStatusFromRawCandidates(
+    existingRawByUid,
+    existingRawByEmail,
+  );
+
+  if (accountState.status === "deleted") {
     throw buildAccountDeletedError(409);
+  }
+
+  if (accountState.status === "banned") {
+    throw buildAccountBannedError(
+      accountState,
+      403,
+      "Your account is banned and can only submit/view reports.",
+    );
   }
 
   const currentUserProfile = await userService.getUserByUid(userRecord.uid);
@@ -148,7 +182,7 @@ const registerUser = async (payload) => {
   return userService.upsertUserProfile({
     uid: userRecord.uid,
     email: userRecord.email,
-    fullName: resolvedFullName,
+    fullName: payload.fullName?.trim(),
     displayName: userRecord.displayName,
     referralCode: resolvedReferralCode,
     emailVerified: userRecord.emailVerified,
@@ -166,18 +200,25 @@ const loginUser = async (payload) => {
   const existingRawByEmail = existingRawByUid
     ? null
     : await userService.getRawUserByEmail(userRecord.email);
-  const deletedProfile =
-    existingRawByUid?.status === "deleted"
-      ? existingRawByUid
-      : existingRawByEmail?.status === "deleted"
-        ? existingRawByEmail
-        : null;
 
-  if (deletedProfile && !shouldReactivate) {
+  const accountState = resolveStatusFromRawCandidates(
+    existingRawByUid,
+    existingRawByEmail,
+  );
+
+  if (accountState.status === "banned") {
+    throw buildAccountBannedError(
+      accountState,
+      403,
+      "Your account is banned and can only submit/view reports.",
+    );
+  }
+
+  if (accountState.status === "deleted" && !shouldReactivate) {
     throw buildAccountDeletedError(409);
   }
 
-  if (deletedProfile && shouldReactivate) {
+  if (accountState.status === "deleted" && shouldReactivate) {
     await userService.reactivateUser({
       uid: userRecord.uid,
       email: userRecord.email,
@@ -195,6 +236,20 @@ const loginUser = async (payload) => {
 };
 
 const getAuthenticatedUser = async (uid) => {
+  const accountState = await userService.getUserAuthStateByUid(uid);
+
+  if (accountState.status === "deleted") {
+    throw buildAccountDeletedError(403);
+  }
+
+  if (accountState.status === "banned") {
+    throw buildAccountBannedError(
+      accountState,
+      403,
+      "Your account is banned and can only submit/view reports.",
+    );
+  }
+
   const userRecord = await auth.getUser(uid);
 
   return userService.upsertUserProfile({
@@ -267,10 +322,14 @@ const deleteUser = async ({ uid, email }) => {
 };
 
 export const authService = {
-  registerUser,
-  loginUser,
-  getAuthenticatedUser,
-  updateAuthenticatedUserProfile,
+  ACCOUNT_BANNED_CODE,
+  ACCOUNT_DELETED_CODE,
   applyReferralCode,
+  buildAccountBannedError,
+  buildAccountDeletedError,
   deleteUser,
+  getAuthenticatedUser,
+  loginUser,
+  registerUser,
+  updateAuthenticatedUserProfile,
 };

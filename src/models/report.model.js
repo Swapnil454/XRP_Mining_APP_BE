@@ -15,8 +15,16 @@ const reportSchema = new mongoose.Schema(
       trim: true,
     },
     userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+    email: {
       type: String,
       required: true,
+      trim: true,
+      lowercase: true,
       index: true,
     },
     description: {
@@ -52,6 +60,22 @@ const reportSchema = new mongoose.Schema(
     evidenceUrls: {
       type: [String],
       default: [],
+    },
+    contextType: {
+      type: String,
+      enum: ["general", "ban_appeal"],
+      default: "general",
+    },
+    banSnapshot: {
+      bannedDate: {
+        type: Date,
+        default: null,
+      },
+      bannedReason: {
+        type: String,
+        default: "",
+        trim: true,
+      },
     },
   },
   {

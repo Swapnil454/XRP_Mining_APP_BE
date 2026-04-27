@@ -12,10 +12,12 @@ const submit = asyncHandler(async (req, res) => {
     contactEmail,
     contactPhone,
     evidenceUrls,
+    contextType,
+    banSnapshot,
   } = req.body;
 
   const report = await reportService.submitReport({
-    userId: req.user.uid,
+    uid: req.user.uid,
     issueType,
     description,
     priority,
@@ -23,6 +25,8 @@ const submit = asyncHandler(async (req, res) => {
     contactEmail: contactEmail || null,
     contactPhone: contactPhone || null,
     evidenceUrls: Array.isArray(evidenceUrls) ? evidenceUrls : [],
+    contextType,
+    banSnapshot,
   });
 
   res.status(201).json({

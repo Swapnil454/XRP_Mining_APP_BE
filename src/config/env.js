@@ -34,6 +34,7 @@ const env = {
   nodeEnv: process.env.NODE_ENV || "development",
   port: Number(process.env.PORT || 5000),
   mongoUri: process.env.MONGO_URI || "",
+  adminInternalSecret: process.env.ADMIN_INTERNAL_SECRET || "",
   rewardTimelineMode: normalizeRewardTimelineMode(
     process.env.REWARD_TIMELINE_MODE,
   ),
