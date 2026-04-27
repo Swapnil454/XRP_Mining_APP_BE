@@ -339,7 +339,23 @@ const buildRewardSnapshot = (reward, now = new Date()) => {
     let activePoints = 0;
     const openHistoryIndex = getOpenHistoryIndex(reward);
 
-    if (openHistoryIndex >= 0) {
+    // CHECK IF CURRENT MULTIPLIER IS IN HISTORY
+    const hasCurrentMultiplier = reward.multiplierHistory.some(
+      (h) => h.multiplier === reward.multiplier
+    );
+
+    if (!hasCurrentMultiplier) {
+      const activeDurationSeconds = getEffectiveDurationSeconds({
+        startTime: reward.currentMultiplierStartTime,
+        endTime: cappedNow,
+        windowEnd: sessionWindowEnd,
+      });
+      activePoints = calculatePointsForDuration({
+        durationSeconds: activeDurationSeconds,
+        baseRate: reward.baseRate,
+        multiplier: reward.multiplier,
+      });
+    } else if (openHistoryIndex >= 0) {
       const openEntry = reward.multiplierHistory[openHistoryIndex];
       const startTime = openEntry.startTime || reward.currentMultiplierStartTime;
       const activeDurationSeconds = getEffectiveDurationSeconds({
@@ -766,7 +782,12 @@ const claimMining = async ({ uid, email }) => {
       const hasHistory =
         Array.isArray(activeReward.multiplierHistory) &&
         activeReward.multiplierHistory.length > 0;
-      const claimedAmount = hasHistory
+      
+      const hasCurrentMultiplier = hasHistory && activeReward.multiplierHistory.some(
+        (h) => h.multiplier === activeReward.multiplier
+      );
+
+      const claimedAmount = hasCurrentMultiplier
         ? roundToXrpPrecision(sumClosedHistoryPoints(activeReward))
         : snapshot.totalEarned;
 
