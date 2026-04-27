@@ -17,7 +17,7 @@ const submit = asyncHandler(async (req, res) => {
   } = req.body;
 
   const report = await reportService.submitReport({
-    userId: req.user.uid,
+    uid: req.user.uid,
     issueType,
     description,
     priority,
