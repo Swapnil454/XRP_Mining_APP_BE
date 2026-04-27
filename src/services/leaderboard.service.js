@@ -241,9 +241,10 @@ const buildXrpLeaderboardEntries = async () => {
       }),
       aggregateMetricByEmail({
         model: Reward,
-        // Mining records become isActive=false after claim and stay inactive
-        // after withdrawal, so status-based aggregation should ignore isActive.
-        match: { status: { $in: HISTORICAL_BALANCE_STATUSES } },
+        match: {
+          status: { $in: HISTORICAL_BALANCE_STATUSES },
+          isActive: true,
+        },
         groupField: "email",
         sumField: "totalEarned",
       }),

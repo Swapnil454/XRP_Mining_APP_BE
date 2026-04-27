@@ -116,7 +116,7 @@ const getClaimedBalances = async ({ email, session }) => {
     }),
     aggregateTotal({
       model: Reward,
-      match: { email, status: "claimed" },
+      match: { email, status: "claimed", isActive: true },
       amountField: "totalEarned",
       session,
     }),
@@ -384,7 +384,7 @@ const requestWithdraw = async ({ uid, email, wallet }) => {
           { session },
         ),
         Reward.updateMany(
-          { email: resolvedEmail, status: "claimed" },
+          { email: resolvedEmail, status: "claimed", isActive: true },
           {
             $set: {
               status: "withdrawn",

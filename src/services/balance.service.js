@@ -70,7 +70,7 @@ const getBalanceSummary = async ({ uid, email }) => {
     ),
     aggregateTotal(
       Reward,
-      { email: resolvedEmail, status: "claimed" },
+      { email: resolvedEmail, status: "claimed", isActive: true },
       "totalEarned",
     ),
     aggregateTotal(
@@ -128,6 +128,7 @@ const getLifetimeBalance = async ({ uid, email }) => {
       {
         email: resolvedEmail,
         status: { $in: WITHDRAWN_AND_CLAIMED_STATUSES },
+        isActive: true,
       },
       "totalEarned",
     ),
