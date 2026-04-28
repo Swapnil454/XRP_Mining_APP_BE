@@ -413,6 +413,8 @@ const upsertUserProfile = async (userInput) => {
       ? String(existingUser.walletId).trim()
       : randomUUID();
 
+
+
   const userProfile = buildUserProfilePayload({
     existingUser,
     uid,
@@ -427,6 +429,7 @@ const upsertUserProfile = async (userInput) => {
     bannedReason: userInput.bannedReason,
     deletedDate: userInput.deletedDate,
   });
+
 
   const firestorePayload = buildFirestoreUserPayload(userProfile);
   let mongoUser = null;
@@ -526,27 +529,27 @@ const updateProfile = async ({ uid, name, imageFile, imageUrl }) => {
 
   const mongoUpsertSeed =
     !existingMongoUser &&
-    typeof existingUser.email === "string" &&
-    existingUser.email.trim() &&
-    typeof existingUser.walletId === "string" &&
-    existingUser.walletId.trim()
+      typeof existingUser.email === "string" &&
+      existingUser.email.trim() &&
+      typeof existingUser.walletId === "string" &&
+      existingUser.walletId.trim()
       ? {
-          uid: normalizedUid,
-          email: existingUser.email.trim().toLowerCase(),
-          name: resolvedName,
-          walletId: existingUser.walletId.trim(),
-          accountType: existingUser.accountType || "email",
-          status: existingUser.status || "active",
-          createdDate: existingUser.createdDate || new Date(),
-          imageUrl: resolvedImageUrl,
-          referredBy: normalizeEmail(existingUser.referredBy),
-          devices: Array.isArray(existingUser.devices)
-            ? existingUser.devices
-            : [],
-          bannedDate: existingUser.bannedDate || null,
-          bannedReason: existingUser.bannedReason || "",
-          deletedDate: existingUser.deletedDate || null,
-        }
+        uid: normalizedUid,
+        email: existingUser.email.trim().toLowerCase(),
+        name: resolvedName,
+        walletId: existingUser.walletId.trim(),
+        accountType: existingUser.accountType || "email",
+        status: existingUser.status || "active",
+        createdDate: existingUser.createdDate || new Date(),
+        imageUrl: resolvedImageUrl,
+        referredBy: normalizeEmail(existingUser.referredBy),
+        devices: Array.isArray(existingUser.devices)
+          ? existingUser.devices
+          : [],
+        bannedDate: existingUser.bannedDate || null,
+        bannedReason: existingUser.bannedReason || "",
+        deletedDate: existingUser.deletedDate || null,
+      }
       : null;
 
   const mongoUpdate = {
@@ -632,31 +635,31 @@ const updateReferralCode = async ({ uid, referralCode }) => {
 
   const mongoUpsertSeed =
     !existingMongoUser &&
-    typeof existingUser.email === "string" &&
-    existingUser.email.trim() &&
-    typeof existingUser.walletId === "string" &&
-    existingUser.walletId.trim()
+      typeof existingUser.email === "string" &&
+      existingUser.email.trim() &&
+      typeof existingUser.walletId === "string" &&
+      existingUser.walletId.trim()
       ? {
-          uid: normalizedUid,
-          email: existingUser.email.trim().toLowerCase(),
-          name:
-            (typeof existingUser.name === "string" &&
-              existingUser.name.trim()) ||
-            existingUser.email.trim().toLowerCase().split("@")[0] ||
-            "Mining Account",
-          walletId: existingUser.walletId.trim(),
-          accountType: existingUser.accountType || "email",
-          status: existingUser.status || "active",
-          createdDate: existingUser.createdDate || new Date(),
-          imageUrl: existingUser.imageUrl || null,
-          referredBy: normalizedReferralCode,
-          devices: Array.isArray(existingUser.devices)
-            ? existingUser.devices
-            : [],
-          bannedDate: existingUser.bannedDate || null,
-          bannedReason: existingUser.bannedReason || "",
-          deletedDate: existingUser.deletedDate || null,
-        }
+        uid: normalizedUid,
+        email: existingUser.email.trim().toLowerCase(),
+        name:
+          (typeof existingUser.name === "string" &&
+            existingUser.name.trim()) ||
+          existingUser.email.trim().toLowerCase().split("@")[0] ||
+          "Mining Account",
+        walletId: existingUser.walletId.trim(),
+        accountType: existingUser.accountType || "email",
+        status: existingUser.status || "active",
+        createdDate: existingUser.createdDate || new Date(),
+        imageUrl: existingUser.imageUrl || null,
+        referredBy: normalizedReferralCode,
+        devices: Array.isArray(existingUser.devices)
+          ? existingUser.devices
+          : [],
+        bannedDate: existingUser.bannedDate || null,
+        bannedReason: existingUser.bannedReason || "",
+        deletedDate: existingUser.deletedDate || null,
+      }
       : null;
 
   const mongoUpdate = {
@@ -770,8 +773,8 @@ const reactivateUser = async ({ uid, email }) => {
   const normalizedEmail = normalizeEmail(email);
   const mongoFilter = normalizedEmail
     ? {
-        $or: [{ uid: normalizedUid }, { email: normalizedEmail }],
-      }
+      $or: [{ uid: normalizedUid }, { email: normalizedEmail }],
+    }
     : { uid: normalizedUid };
 
   try {

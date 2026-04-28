@@ -179,22 +179,11 @@ const registerUser = async (payload) => {
     throw buildAccountAlreadyExistsError();
   }
 
-  const currentUserProfile = await userService.getUserByUid(userRecord.uid);
-  const validationResult = await validateReferralAssignment({
-    userEmail: userRecord.email,
-    referralCode: payload.referralCode,
-    existingReferralCode: currentUserProfile?.referralCode,
-  });
-
-  const resolvedReferralCode =
-    validationResult.normalizedReferralCode || undefined;
-
   return userService.upsertUserProfile({
     uid: userRecord.uid,
     email: userRecord.email,
     fullName: resolvedFullName,
     displayName: userRecord.displayName,
-    referralCode: resolvedReferralCode,
     emailVerified: userRecord.emailVerified,
     photoURL: userRecord.photoURL,
     providerIds: mapProviderIds(userRecord),
@@ -257,6 +246,7 @@ const reactivateUserAccount = async (payload) => {
   validateIdTokenPayload(payload);
 
   const { userRecord } = await getUserRecordFromToken(payload.idToken);
+
   const existingRawByUid = await userService.getRawUserByUid(userRecord.uid);
   const existingRawByEmail = existingRawByUid
     ? null
