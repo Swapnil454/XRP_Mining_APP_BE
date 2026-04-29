@@ -113,6 +113,11 @@ const userSchema = new mongoose.Schema(
       type: [deviceSchema],
       default: [],
     },
+    fcmToken: {
+      type: String,
+      default: null,
+      trim: true,
+    },
   },
   {
     collection: "users",
