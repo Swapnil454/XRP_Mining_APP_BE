@@ -26,6 +26,31 @@ const getFAQs = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * @desc    Get Terms and Conditions from global settings
+ * @route   GET /api/global-settings/terms
+ * @access  Public
+ */
+const getTermsAndConditions = asyncHandler(async (req, res) => {
+  const settings = await GlobalSetting.findOne({ type: "TERMS_AND_CONDITIONS" });
+
+  if (!settings || !settings.termsAndConditions) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        termsAndConditions: [],
+      },
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    data: {
+      termsAndConditions: settings.termsAndConditions,
+    },
+  });
+});
 export const globalSettingController = {
   getFAQs,
+  getTermsAndConditions,
 };

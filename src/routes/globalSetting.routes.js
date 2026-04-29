@@ -4,5 +4,6 @@ import { globalSettingController } from "../controllers/globalSetting.controller
 const router = Router();
 
 router.get("/faqs", globalSettingController.getFAQs);
+router.get("/terms", globalSettingController.getTermsAndConditions);
 
 export default router;
