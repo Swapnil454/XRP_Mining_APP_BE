@@ -7,7 +7,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "check": "node --check src/server.js",
-    "seed:global-settings": "node src/scripts/seedGlobalSettings.js"
+    "seed:global-settings": "node src/scripts/seedGlobalSettings.js",
+    "seed:missions": "node src/scripts/seed-missions.js"
   },
   "keywords": [],
   "author": "",
