@@ -6,6 +6,7 @@ const supportedGlobalSettingTypes = [
   "DAILY_REWARD_CONSTANTS",
   "SURPRISE_GIFT_CONFIG",
   "WITHDRAWAL_CONFIG",
+  "FAQS",
 ];
 
 const hasValidDailyRewardValues = (valueMap) =>
@@ -17,6 +18,18 @@ const hasValidDailyRewardValues = (valueMap) =>
       values.length > 0 &&
       values.every((item) => Number.isFinite(item)),
   );
+
+const hasValidFaqs = (value) => {
+  if (!Array.isArray(value)) return false;
+  return value.every(
+    (faq) =>
+      typeof faq === "object" &&
+      typeof faq.id === "string" &&
+      typeof faq.category === "string" &&
+      typeof faq.question === "string" &&
+      typeof faq.answer === "string",
+  );
+};
 
 const hasValidSurpriseGiftConfig = (value) => {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -66,7 +79,6 @@ const globalSettingSchema = new mongoose.Schema(
     },
     value: {
       type: Number,
-      default: null,
       validate: {
         validator(value) {
           if (
@@ -84,7 +96,6 @@ const globalSettingSchema = new mongoose.Schema(
     },
     title: {
       type: String,
-      default: null,
       trim: true,
       validate: {
         validator(value) {
@@ -101,7 +112,6 @@ const globalSettingSchema = new mongoose.Schema(
     dailyRewardValues: {
       type: Map,
       of: [Number],
-      default: null,
       validate: {
         validator(valueMap) {
           if (this.type === "DAILY_REWARD_CONSTANTS") {
@@ -116,7 +126,6 @@ const globalSettingSchema = new mongoose.Schema(
     },
     surpriseGiftConfig: {
       type: mongoose.Schema.Types.Mixed,
-      default: null,
       validate: {
         validator(value) {
           if (this.type === "SURPRISE_GIFT_CONFIG") {
@@ -131,7 +140,6 @@ const globalSettingSchema = new mongoose.Schema(
     },
     withdrawalConfig: {
       type: mongoose.Schema.Types.Mixed,
-      default: null,
       validate: {
         validator(value) {
           if (this.type === "WITHDRAWAL_CONFIG") {
@@ -142,6 +150,20 @@ const globalSettingSchema = new mongoose.Schema(
         },
         message:
           "withdrawalConfig is required only for WITHDRAWAL_CONFIG and must contain { minWithdrawXrp > 0, cooldownDays >= 1 }.",
+      },
+    },
+    faqs: {
+      type: mongoose.Schema.Types.Mixed,
+      validate: {
+        validator(value) {
+          if (this.type === "FAQS") {
+            return hasValidFaqs(value);
+          }
+
+          return value === null || value === undefined;
+        },
+        message:
+          "faqs is required only for FAQS and must be an array of objects with id, category, question, and answer strings.",
       },
     },
   },
