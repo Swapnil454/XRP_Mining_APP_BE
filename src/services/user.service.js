@@ -227,6 +227,7 @@ const buildUserProfilePayload = ({
     createdDate: existingUser?.createdDate || new Date(),
     imageUrl: existingUser?.imageUrl || photoURL || null,
     devices: Array.isArray(existingUser?.devices) ? existingUser.devices : [],
+    termsAccepted: existingUser?.termsAccepted || false,
   };
 };
 
@@ -244,6 +245,7 @@ const buildFirestoreUserPayload = (userProfile) => ({
   createdDate: userProfile.createdDate,
   imageUrl: userProfile.imageUrl,
   devices: userProfile.devices || [],
+  termsAccepted: userProfile.termsAccepted || false,
 });
 
 const mapUserProfileResponse = ({
@@ -290,6 +292,7 @@ const mapUserProfileResponse = ({
     bannedReason: user?.bannedReason || "",
     bannedDate: toIsoString(user?.bannedDate),
     wallet: buildWalletView({ uid: user?.uid }),
+    termsAccepted: Boolean(user?.termsAccepted),
   };
 };
 
@@ -931,7 +934,34 @@ const unbanUser = async ({ uid }) => {
   return getUserAuthStateByUid(normalizedUid);
 };
 
+const acceptTerms = async (uid) => {
+  const normalizedUid = typeof uid === "string" ? uid.trim() : "";
+  if (!normalizedUid) {
+    throw new ApiError(400, "uid is required to accept terms.");
+  }
+
+  try {
+    await User.findOneAndUpdate(
+      { uid: normalizedUid },
+      { $set: { termsAccepted: true } },
+      { new: true, runValidators: true },
+    );
+  } catch {
+    // Silent fallback to Firestore update.
+  }
+
+  try {
+    await usersCollection.doc(normalizedUid).set(
+      { termsAccepted: true },
+      { merge: true },
+    );
+  } catch {
+    // Silent fallback to MongoDB state if Firestore update fails.
+  }
+};
+
 export const userService = {
+  acceptTerms,
   banUser,
   deleteUserRecord,
   getMongoUserByEmail,

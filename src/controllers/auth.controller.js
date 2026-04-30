@@ -124,12 +124,22 @@ const deleteAccount = asyncHandler(async (req, res) => {
   });
 });
 
+const acceptTerms = asyncHandler(async (req, res) => {
+  await authService.acceptTerms(req.user?.uid);
+
+  res.status(200).json({
+    success: true,
+    message: "Terms accepted successfully.",
+  });
+});
+
 export const authController = {
   register,
   login,
   reactivate,
   me,
   updateMe,
+  acceptTerms,
   applyReferralCode,
   deleteAccount,
 };
