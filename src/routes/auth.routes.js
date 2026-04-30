@@ -16,6 +16,7 @@ router.patch(
   profileUpload.single("image"),
   authController.updateMe,
 );
+router.patch("/me/accept-terms", authenticate, authController.acceptTerms);
 router.patch("/me/referral", authenticate, authController.applyReferralCode);
 router.delete("/me", authenticate, authController.deleteAccount);
 

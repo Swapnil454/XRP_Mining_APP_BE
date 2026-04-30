@@ -118,6 +118,10 @@ const userSchema = new mongoose.Schema(
       default: null,
       trim: true,
     },
+    termsAccepted: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     collection: "users",

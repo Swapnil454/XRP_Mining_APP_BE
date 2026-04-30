@@ -378,10 +378,15 @@ const deleteUser = async ({ uid, email }) => {
   });
 };
 
+const acceptTerms = async (uid) => {
+  await userService.acceptTerms(uid);
+};
+
 export const authService = {
   ACCOUNT_ALREADY_EXISTS_CODE,
   ACCOUNT_BANNED_CODE,
   ACCOUNT_DELETED_CODE,
+  acceptTerms,
   applyReferralCode,
   buildAccountAlreadyExistsError,
   buildAccountBannedError,
