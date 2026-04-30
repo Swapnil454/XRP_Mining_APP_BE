@@ -213,7 +213,10 @@ const buildUserProfilePayload = ({
       existingAccountType: existingUser?.accountType,
     }),
     referredBy: normalizedReferredBy,
-    status: status || existingUser?.status || "active",
+    status:
+      status && !["deleted", "banned"].includes(existingUser?.status)
+        ? status
+        : existingUser?.status || status || "active",
     bannedDate:
       bannedDate !== undefined ? bannedDate : existingUser?.bannedDate || null,
     bannedReason:
@@ -730,8 +733,10 @@ const softDeleteUser = async ({ uid, email }) => {
   const now = new Date();
   const normalizedEmail = normalizeEmail(email);
 
+  console.log(`[softDeleteUser] Attempting to soft delete user ${normalizedUid}`);
+
   try {
-    await User.findOneAndUpdate(
+    const updatedMongoUser = await User.findOneAndUpdate(
       { uid: normalizedUid },
       {
         $set: {
@@ -746,8 +751,14 @@ const softDeleteUser = async ({ uid, email }) => {
         runValidators: true,
       },
     );
-  } catch {
-    // Silent fallback to Firestore update.
+    if (!updatedMongoUser) {
+      console.warn(`[softDeleteUser] User ${normalizedUid} not found in MongoDB`);
+    } else {
+      console.log(`[softDeleteUser] User ${normalizedUid} updated to 'deleted' in MongoDB`);
+    }
+  } catch (error) {
+    console.error(`[softDeleteUser] MongoDB update failed for ${normalizedUid}:`, error);
+    // Continue to Firestore even if MongoDB fails
   }
 
   try {
@@ -762,8 +773,10 @@ const softDeleteUser = async ({ uid, email }) => {
       },
       { merge: true },
     );
-  } catch {
-    // Silent fallback to MongoDB state if Firestore update fails.
+    console.log(`[softDeleteUser] User ${normalizedUid} updated to 'deleted' in Firestore`);
+  } catch (error) {
+    console.error(`[softDeleteUser] Firestore update failed for ${normalizedUid}:`, error);
+    throw new ApiError(500, "Failed to update user status in Firestore.");
   }
 };
 

@@ -113,6 +113,7 @@ const applyReferralCode = asyncHandler(async (req, res) => {
 });
 
 const deleteAccount = asyncHandler(async (req, res) => {
+  console.log(`[authController.deleteAccount] Received request for uid: ${req.user?.uid}`);
   await authService.deleteUser({
     uid: req.user?.uid,
     email: req.user?.email,
