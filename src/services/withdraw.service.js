@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 import DailyReward from "../models/dailyReward.model.js";
 import GlobalSetting from "../models/globalSetting.model.js";
+import MissionSubmission from "../models/missionSubmission.model.js";
 import ReferralReward from "../models/referralReward.model.js";
 import Reward from "../models/reward.model.js";
 import SurpriseGift from "../models/surpriseGift.model.js";
@@ -101,6 +102,7 @@ const getClaimedBalances = async ({ email, session }) => {
     referralRewardsBalance,
     miningBalance,
     surpriseGiftBalance,
+    missionBalance,
   ] = await Promise.all([
     aggregateTotal({
       model: DailyReward,
@@ -126,13 +128,20 @@ const getClaimedBalances = async ({ email, session }) => {
       amountField: "amount",
       session,
     }),
+    aggregateTotal({
+      model: MissionSubmission,
+      match: { email, status: "verified", isActive: true },
+      amountField: "rewardXrp",
+      session,
+    }),
   ]);
 
   const totalBalance = roundToXrpPrecision(
     dailyRewardBalance +
       referralRewardsBalance +
       miningBalance +
-      surpriseGiftBalance,
+      surpriseGiftBalance +
+      missionBalance,
   );
 
   return {
@@ -140,6 +149,7 @@ const getClaimedBalances = async ({ email, session }) => {
     referralRewardsBalance,
     miningBalance,
     surpriseGiftBalance,
+    missionBalance,
     totalBalance,
   };
 };
@@ -405,6 +415,17 @@ const requestWithdraw = async ({ uid, email, wallet }) => {
           },
           { session },
         ),
+        MissionSubmission.updateMany(
+          { email: resolvedEmail, status: "verified", isActive: true },
+          {
+            $set: {
+              status: "withdrawn",
+              withdrawalDate: now,
+              withdrawId,
+            },
+          },
+          { session },
+        ),
         ReferralReward.updateMany(
           { referrer: resolvedEmail, status: "claimed", isActive: true },
           {
@@ -427,6 +448,7 @@ const requestWithdraw = async ({ uid, email, wallet }) => {
           referralRewardsBalance: 0,
           miningBalance: 0,
           surpriseGiftBalance: 0,
+          missionBalance: 0,
           totalBalance: 0,
         },
         config: withdrawalConfig,
