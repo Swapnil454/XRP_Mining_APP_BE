@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 
-const ALLOWED_STATUSES = ["inprocess", "verified", "withdrawn"];
+const ALLOWED_STATUSES = ["inprocess", "verified", "withdrawn", "rejected"];
 
 const proofDataSchema = new mongoose.Schema(
   {

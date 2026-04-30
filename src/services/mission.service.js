@@ -113,6 +113,10 @@ const submitMission = async ({ uid, email, missionId, proofData }) => {
         "This mission has already been verified and credited.",
       );
     }
+    if (existing.status === "rejected") {
+      // Archive the rejected submission so the user can submit a new one
+      await MissionSubmission.findByIdAndUpdate(existing._id, { isActive: false });
+    }
   }
 
   const normalizedProofData = {
