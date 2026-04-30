@@ -5,5 +5,6 @@ const router = Router();
 
 router.get("/faqs", globalSettingController.getFAQs);
 router.get("/terms", globalSettingController.getTermsAndConditions);
+router.get("/about-us", globalSettingController.getAboutUs);
 
 export default router;

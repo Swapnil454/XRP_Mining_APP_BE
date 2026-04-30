@@ -32,9 +32,9 @@ const missionSubmissionSchema = new mongoose.Schema(
       index: true,
     },
     missionId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "MissionCatalogue",
+      type: String,
       required: true,
+      trim: true,
     },
     platform: {
       type: String,

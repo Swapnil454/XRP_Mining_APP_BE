@@ -8,6 +8,8 @@ const supportedGlobalSettingTypes = [
   "WITHDRAWAL_CONFIG",
   "FAQS",
   "TERMS_AND_CONDITIONS",
+  "ABOUT_US",
+  "MISSIONS",
 ];
 
 const hasValidDailyRewardValues = (valueMap) =>
@@ -50,6 +52,36 @@ const hasValidTermsAndConditions = (value) => {
           Array.isArray(section.body) &&
           section.body.every((p) => typeof p === "string"),
       ),
+  );
+};
+
+const hasValidAboutUs = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  return (
+    typeof value.appName === "string" &&
+    typeof value.version === "string" &&
+    typeof value.whoWeAre === "string" &&
+    typeof value.ourMission === "string" &&
+    typeof value.contact === "string"
+  );
+};
+
+const hasValidMissions = (value) => {
+  if (!Array.isArray(value)) return false;
+  return value.every(
+    (mission) =>
+      typeof mission === "object" &&
+      typeof mission.platform === "string" &&
+      typeof mission.title === "string" &&
+      typeof mission.description === "string" &&
+      typeof mission.rewardUsd === "number" &&
+      mission.rewardUsd >= 0 &&
+      typeof mission.deepLink === "string" &&
+      typeof mission.iconUri === "string" &&
+      typeof mission.isActive === "boolean" &&
+      typeof mission.sortOrder === "number"
   );
 };
 
@@ -200,6 +232,34 @@ const globalSettingSchema = new mongoose.Schema(
         },
         message:
           "termsAndConditions is required only for TERMS_AND_CONDITIONS and must be an array of page objects with id, label, title, subtitle, and sections.",
+      },
+    },
+    aboutUs: {
+      type: mongoose.Schema.Types.Mixed,
+      validate: {
+        validator(value) {
+          if (this.type === "ABOUT_US") {
+            return hasValidAboutUs(value);
+          }
+
+          return value === null || value === undefined;
+        },
+        message:
+          "aboutUs is required only for ABOUT_US and must contain appName, version, whoWeAre, ourMission, and contact strings.",
+      },
+    },
+    missions: {
+      type: mongoose.Schema.Types.Mixed,
+      validate: {
+        validator(value) {
+          if (this.type === "MISSIONS") {
+            return hasValidMissions(value);
+          }
+
+          return value === null || value === undefined;
+        },
+        message:
+          "missions is required only for MISSIONS and must be an array of valid mission objects with rewardUsd.",
       },
     },
   },

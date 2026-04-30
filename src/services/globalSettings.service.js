@@ -1,5 +1,7 @@
 import GlobalSetting from "../models/globalSetting.model.js";
 import { FAQ_ITEMS, TERMS_AND_CONDITIONS_DATA } from "./termsAndFaqsData.js";
+import { ABOUT_US_DATA } from "./aboutUsData.js";
+import { MISSIONS_DATA } from "./missionsData.js";
 
 const DEFAULT_GLOBAL_SETTING_CREATED_AT = new Date("2025-10-17T00:00:00.000Z");
 const DEFAULT_BASE_DOLLAR_VALUE = 0.002;
@@ -157,6 +159,20 @@ const seedGlobalSettings = async () => {
   }
   termsSetting.termsAndConditions = TERMS_AND_CONDITIONS_DATA;
   await termsSetting.save();
+
+  let aboutUsSetting = await GlobalSetting.findOne({ type: "ABOUT_US" });
+  if (!aboutUsSetting) {
+    aboutUsSetting = new GlobalSetting({ type: "ABOUT_US" });
+  }
+  aboutUsSetting.aboutUs = ABOUT_US_DATA;
+  await aboutUsSetting.save();
+
+  let missionsSetting = await GlobalSetting.findOne({ type: "MISSIONS" });
+  if (!missionsSetting) {
+    missionsSetting = new GlobalSetting({ type: "MISSIONS" });
+  }
+  missionsSetting.missions = MISSIONS_DATA;
+  await missionsSetting.save();
 };
 
 export const globalSettingsService = {

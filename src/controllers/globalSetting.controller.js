@@ -50,7 +50,33 @@ const getTermsAndConditions = asyncHandler(async (req, res) => {
     },
   });
 });
+/**
+ * @desc    Get About Us from global settings
+ * @route   GET /api/global-settings/about-us
+ * @access  Public
+ */
+const getAboutUs = asyncHandler(async (req, res) => {
+  const settings = await GlobalSetting.findOne({ type: "ABOUT_US" });
+
+  if (!settings || !settings.aboutUs) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        aboutUs: null,
+      },
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    data: {
+      aboutUs: settings.aboutUs,
+    },
+  });
+});
+
 export const globalSettingController = {
   getFAQs,
   getTermsAndConditions,
+  getAboutUs,
 };

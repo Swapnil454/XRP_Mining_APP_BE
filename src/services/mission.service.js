@@ -1,8 +1,9 @@
-import MissionCatalogue from "../models/missionCatalogue.model.js";
+import GlobalSetting from "../models/globalSetting.model.js";
 import MissionSubmission from "../models/missionSubmission.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
 import { userService } from "./user.service.js";
+import { loadXrpDollarValue } from "./rateConfig.service.js";
 
 const resolveUserEmail = async ({ uid, email }) => {
   const normalizedEmail =
@@ -33,23 +34,27 @@ const resolveUserEmail = async ({ uid, email }) => {
 const getCatalogueWithStatus = async ({ uid, email }) => {
   const resolvedEmail = await resolveUserEmail({ uid, email });
 
-  const [catalogue, submissions] = await Promise.all([
-    MissionCatalogue.find({ isActive: true }).sort({ sortOrder: 1 }).lean(),
+  const [missionsSetting, submissions, xrpDollarValue] = await Promise.all([
+    GlobalSetting.findOne({ type: "MISSIONS" }).lean(),
     MissionSubmission.find({ email: resolvedEmail, isActive: true }).lean(),
+    loadXrpDollarValue(),
   ]);
 
+  const rawMissions = missionsSetting?.missions || [];
+  const catalogue = rawMissions.filter(m => m.isActive).sort((a, b) => a.sortOrder - b.sortOrder);
+
   const submissionMap = new Map(
-    submissions.map((s) => [String(s.missionId), s]),
+    submissions.map((s) => [s.platform, s]),
   );
 
   return catalogue.map((mission) => {
-    const submission = submissionMap.get(String(mission._id)) || null;
+    const submission = submissionMap.get(mission.platform) || null;
     return {
-      _id: mission._id,
+      _id: mission.platform, // use platform as the unique ID for the frontend
       platform: mission.platform,
       title: mission.title,
       description: mission.description,
-      rewardXrp: mission.rewardXrp,
+      rewardXrp: Number((mission.rewardUsd / xrpDollarValue).toFixed(3)),
       deepLink: mission.deepLink,
       iconUri: mission.iconUri,
       submission: submission
@@ -76,10 +81,13 @@ const submitMission = async ({ uid, email, missionId, proofData }) => {
     throw new ApiError(400, "missionId is required.");
   }
 
-  const mission = await MissionCatalogue.findOne({
-    _id: missionId,
-    isActive: true,
-  }).lean();
+  const [missionsSetting, xrpDollarValue] = await Promise.all([
+    GlobalSetting.findOne({ type: "MISSIONS" }).lean(),
+    loadXrpDollarValue(),
+  ]);
+
+  const rawMissions = missionsSetting?.missions || [];
+  const mission = rawMissions.find(m => m.platform === missionId && m.isActive);
 
   if (!mission) {
     throw new ApiError(404, "Mission not found or is no longer active.");
@@ -88,7 +96,7 @@ const submitMission = async ({ uid, email, missionId, proofData }) => {
   // Check for existing active submission
   const existing = await MissionSubmission.findOne({
     email: resolvedEmail,
-    missionId: mission._id,
+    platform: mission.platform,
     isActive: true,
   }).lean();
 
@@ -121,11 +129,13 @@ const submitMission = async ({ uid, email, missionId, proofData }) => {
       : [],
   };
 
+  const calculatedRewardXrp = Number((mission.rewardUsd / xrpDollarValue).toFixed(3));
+
   const submission = await MissionSubmission.create({
     email: resolvedEmail,
-    missionId: mission._id,
+    missionId: mission.platform,
     platform: mission.platform,
-    rewardXrp: mission.rewardXrp,
+    rewardXrp: calculatedRewardXrp,
     proofData: normalizedProofData,
     status: "inprocess",
     isActive: true,
@@ -133,7 +143,11 @@ const submitMission = async ({ uid, email, missionId, proofData }) => {
 
   return {
     submission: submission.toObject(),
-    mission,
+    mission: {
+      ...mission,
+      _id: mission.platform,
+      rewardXrp: calculatedRewardXrp,
+    },
   };
 };
 
@@ -149,18 +163,41 @@ const getMissionHistoryPage = async ({ uid, email, page, limit }) => {
     isActive: true,
   };
 
-  const [totalItems, submissions] = await Promise.all([
+  const [totalItems, submissions, missionsSetting] = await Promise.all([
     MissionSubmission.countDocuments(match),
     MissionSubmission.find(match)
-      .populate("missionId", "platform title iconUri")
       .sort({ createdAt: -1 })
       .skip(paginationInput.skip)
       .limit(paginationInput.limit)
       .lean(),
+    GlobalSetting.findOne({ type: "MISSIONS" }).lean(),
   ]);
 
+  const rawMissions = missionsSetting?.missions || [];
+  const missionMap = new Map(rawMissions.map((m) => [m.platform, m]));
+
+  const mappedSubmissions = submissions.map((sub) => {
+    const mission = missionMap.get(sub.platform);
+    return {
+      ...sub,
+      missionId: mission
+        ? {
+            _id: mission.platform,
+            platform: mission.platform,
+            title: mission.title,
+            iconUri: mission.iconUri,
+          }
+        : {
+            _id: sub.missionId,
+            platform: sub.platform,
+            title: sub.platform,
+            iconUri: null,
+          },
+    };
+  });
+
   return {
-    items: submissions,
+    items: mappedSubmissions,
     pagination: buildPagination({
       page: paginationInput.page,
       limit: paginationInput.limit,
