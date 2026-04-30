@@ -1,4 +1,5 @@
 import GlobalSetting from "../models/globalSetting.model.js";
+import { FAQ_ITEMS, TERMS_AND_CONDITIONS_DATA } from "./termsAndFaqsData.js";
 
 const DEFAULT_GLOBAL_SETTING_CREATED_AT = new Date("2025-10-17T00:00:00.000Z");
 const DEFAULT_BASE_DOLLAR_VALUE = 0.002;
@@ -142,6 +143,20 @@ const seedGlobalSettings = async () => {
   );
 
   await GlobalSetting.deleteOne({ type: "RATE_VALUE" });
+
+  let faqSetting = await GlobalSetting.findOne({ type: "FAQS" });
+  if (!faqSetting) {
+    faqSetting = new GlobalSetting({ type: "FAQS" });
+  }
+  faqSetting.faqs = FAQ_ITEMS;
+  await faqSetting.save();
+
+  let termsSetting = await GlobalSetting.findOne({ type: "TERMS_AND_CONDITIONS" });
+  if (!termsSetting) {
+    termsSetting = new GlobalSetting({ type: "TERMS_AND_CONDITIONS" });
+  }
+  termsSetting.termsAndConditions = TERMS_AND_CONDITIONS_DATA;
+  await termsSetting.save();
 };
 
 export const globalSettingsService = {

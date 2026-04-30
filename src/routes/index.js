@@ -11,6 +11,8 @@ import reportRoutes from "./report.routes.js";
 import rewardRoutes from "./reward.routes.js";
 import surpriseGiftRoutes from "./surpriseGift.routes.js";
 import withdrawRoutes from "./withdraw.routes.js";
+import notificationRoutes from "./notification.routes.js";
+import globalSettingRoutes from "./globalSetting.routes.js";
 import missionRoutes from "./mission.routes.js";
 
 const router = Router();
@@ -33,6 +35,8 @@ router.use("/report", reportRoutes);
 router.use("/rewards", rewardRoutes);
 router.use("/surprise-gift", surpriseGiftRoutes);
 router.use("/withdraw", withdrawRoutes);
+router.use("/notifications", notificationRoutes);
+router.use("/global-settings", globalSettingRoutes);
 router.use("/missions", missionRoutes);
 
 export default router;

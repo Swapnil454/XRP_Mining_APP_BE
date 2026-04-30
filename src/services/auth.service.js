@@ -209,6 +209,8 @@ const loginUser = async (payload) => {
     existingRawByEmail,
   );
 
+  const isNewUser = !accountState.rawUser;
+
   if (accountState.status === "banned") {
     throw buildAccountBannedError(
       accountState,
@@ -228,7 +230,7 @@ const loginUser = async (payload) => {
     });
   }
 
-  return userService.upsertUserProfile({
+  const user = await userService.upsertUserProfile({
     uid: userRecord.uid,
     email: userRecord.email,
     displayName: userRecord.displayName,
@@ -240,6 +242,8 @@ const loginUser = async (payload) => {
     bannedReason: "",
     deletedDate: null,
   });
+
+  return { user, isNewUser };
 };
 
 const reactivateUserAccount = async (payload) => {

@@ -32,12 +32,13 @@ const register = asyncHandler(async (req, res) => {
     message: "Account created successfully.",
     data: {
       user,
+      isNewUser: true,
     },
   });
 });
 
 const login = asyncHandler(async (req, res) => {
-  const user = await authService.loginUser({
+  const result = await authService.loginUser({
     ...req.body,
     idToken: getIdTokenFromRequest(req),
   });
@@ -46,7 +47,8 @@ const login = asyncHandler(async (req, res) => {
     success: true,
     message: "Login successful.",
     data: {
-      user,
+      user: result.user,
+      isNewUser: result.isNewUser,
     },
   });
 });
