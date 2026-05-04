@@ -100,9 +100,35 @@ const getAdIds = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * @desc    Get Other Apps from global settings
+ * @route   GET /api/global-settings/other-apps
+ * @access  Public
+ */
+const getOtherApps = asyncHandler(async (req, res) => {
+  const settings = await GlobalSetting.findOne({ type: "OTHER_APPS" });
+
+  if (!settings || !settings.otherApps) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        otherApps: [],
+      },
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    data: {
+      otherApps: settings.otherApps,
+    },
+  });
+});
+
 export const globalSettingController = {
   getFAQs,
   getTermsAndConditions,
   getAboutUs,
   getAdIds,
+  getOtherApps,
 };

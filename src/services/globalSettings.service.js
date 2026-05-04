@@ -2,6 +2,7 @@ import GlobalSetting from "../models/globalSetting.model.js";
 import { FAQ_ITEMS, TERMS_AND_CONDITIONS_DATA } from "./termsAndFaqsData.js";
 import { ABOUT_US_DATA } from "./aboutUsData.js";
 import { MISSIONS_DATA } from "./missionsData.js";
+import { OTHER_APPS_DATA } from "./otherAppsData.js";
 
 const DEFAULT_GLOBAL_SETTING_CREATED_AT = new Date("2025-10-17T00:00:00.000Z");
 const DEFAULT_BASE_DOLLAR_VALUE = 0.002;
@@ -212,6 +213,13 @@ const seedGlobalSettings = async () => {
   }
   adIdsSetting.adIds = defaultAdIds;
   await adIdsSetting.save();
+
+  let otherAppsSetting = await GlobalSetting.findOne({ type: "OTHER_APPS" });
+  if (!otherAppsSetting) {
+    otherAppsSetting = new GlobalSetting({ type: "OTHER_APPS" });
+  }
+  otherAppsSetting.otherApps = OTHER_APPS_DATA;
+  await otherAppsSetting.save();
 };
 
 export const globalSettingsService = {

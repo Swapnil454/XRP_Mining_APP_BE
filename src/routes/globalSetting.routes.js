@@ -7,5 +7,6 @@ router.get("/faqs", globalSettingController.getFAQs);
 router.get("/terms", globalSettingController.getTermsAndConditions);
 router.get("/about-us", globalSettingController.getAboutUs);
 router.get("/ad-ids", globalSettingController.getAdIds);
+router.get("/other-apps", globalSettingController.getOtherApps);
 
 export default router;

@@ -12,6 +12,7 @@ const supportedGlobalSettingTypes = [
   "MISSIONS",
   "AD_IDS",
   "REFERRAL_PERCENTAGE",
+  "OTHER_APPS",
 ];
 
 const hasValidDailyRewardValues = (valueMap) =>
@@ -96,6 +97,28 @@ const hasValidAdIds = (value) => {
     Array.isArray(value.bannerAds) &&
     Array.isArray(value.rewardedAds) &&
     Array.isArray(value.interstitialAds)
+  );
+};
+
+const hasValidOtherApps = (value) => {
+  if (!Array.isArray(value)) return false;
+  return value.every(
+    (app) =>
+      typeof app === "object" &&
+      typeof app.id === "string" &&
+      typeof app.name === "string" &&
+      typeof app.tagline === "string" &&
+      typeof app.description === "string" &&
+      typeof app.link === "string" &&
+      typeof app.icon === "string" &&
+      Array.isArray(app.gradient) &&
+      app.gradient.length === 2 &&
+      typeof app.gradient[0] === "string" &&
+      typeof app.gradient[1] === "string" &&
+      typeof app.accentColor === "string" &&
+      typeof app.badge === "string" &&
+      typeof app.comingSoon === "boolean" &&
+      typeof app.isActive === "boolean"
   );
 };
 
@@ -292,6 +315,19 @@ const globalSettingSchema = new mongoose.Schema(
         },
         message:
           "adIds is required only for AD_IDS and must contain platform, bannerAds, rewardedAds, interstitialAds arrays.",
+      },
+    },
+    otherApps: {
+      type: mongoose.Schema.Types.Mixed,
+      validate: {
+        validator(value) {
+          if (this.type === "OTHER_APPS") {
+            return hasValidOtherApps(value);
+          }
+
+          return value === null || value === undefined;
+        },
+        message: "otherApps is required only for OTHER_APPS and must follow the correct schema.",
       },
     },
   },
