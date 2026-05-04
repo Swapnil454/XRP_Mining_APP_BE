@@ -516,6 +516,7 @@ const startMining = async ({
   email,
   selectedHour,
   selectedMiningPower,
+  adWatched = false,
 }) => {
   const [resolvedEmail, baseRate] = await Promise.all([
     resolveUserEmail({ uid, email }),
@@ -577,7 +578,7 @@ const startMining = async ({
         wallet: null,
         withdrawId: null,
         baseRate,
-        adsWatchedCount: 0,
+        adsWatchedCount: adWatched ? 1 : 0,
         isPaidPlan: false,
         dollarPlanPerSec: 0,
         multiplierHistory: [
@@ -593,7 +594,7 @@ const startMining = async ({
               multiplier: initialMultiplier,
             }),
             duration: 0,
-            adWatched: false,
+            adWatched: adWatched === true,
           },
         ],
         lastUpdated: now,

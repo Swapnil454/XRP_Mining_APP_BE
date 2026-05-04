@@ -2,13 +2,14 @@ import { rewardService } from "../services/reward.service.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 const start = asyncHandler(async (req, res) => {
-  const { selectedHour, selectedMiningPower } = req.body;
+  const { selectedHour, selectedMiningPower, adWatched } = req.body;
 
   const reward = await rewardService.startMining({
     uid: req.user?.uid,
     email: req.user?.email,
     selectedHour,
     selectedMiningPower,
+    adWatched: adWatched === true,
   });
 
   res.status(201).json({
