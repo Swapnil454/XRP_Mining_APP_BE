@@ -75,8 +75,34 @@ const getAboutUs = asyncHandler(async (req, res) => {
   });
 });
 
+/**
+ * @desc    Get Ad IDs from global settings
+ * @route   GET /api/global-settings/ad-ids
+ * @access  Public
+ */
+const getAdIds = asyncHandler(async (req, res) => {
+  const settings = await GlobalSetting.findOne({ type: "AD_IDS" });
+
+  if (!settings || !settings.adIds) {
+    return res.status(200).json({
+      success: true,
+      data: {
+        adIds: null,
+      },
+    });
+  }
+
+  res.status(200).json({
+    success: true,
+    data: {
+      adIds: settings.adIds,
+    },
+  });
+});
+
 export const globalSettingController = {
   getFAQs,
   getTermsAndConditions,
   getAboutUs,
+  getAdIds,
 };

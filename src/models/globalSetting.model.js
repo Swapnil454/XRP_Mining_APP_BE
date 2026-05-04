@@ -10,6 +10,7 @@ const supportedGlobalSettingTypes = [
   "TERMS_AND_CONDITIONS",
   "ABOUT_US",
   "MISSIONS",
+  "AD_IDS",
 ];
 
 const hasValidDailyRewardValues = (valueMap) =>
@@ -82,6 +83,18 @@ const hasValidMissions = (value) => {
       typeof mission.iconUri === "string" &&
       typeof mission.isActive === "boolean" &&
       typeof mission.sortOrder === "number"
+  );
+};
+
+const hasValidAdIds = (value) => {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  return (
+    typeof value.platform === "string" &&
+    Array.isArray(value.bannerAds) &&
+    Array.isArray(value.rewardedAds) &&
+    Array.isArray(value.interstitialAds)
   );
 };
 
@@ -260,6 +273,20 @@ const globalSettingSchema = new mongoose.Schema(
         },
         message:
           "missions is required only for MISSIONS and must be an array of valid mission objects with rewardUsd.",
+      },
+    },
+    adIds: {
+      type: mongoose.Schema.Types.Mixed,
+      validate: {
+        validator(value) {
+          if (this.type === "AD_IDS") {
+            return hasValidAdIds(value);
+          }
+
+          return value === null || value === undefined;
+        },
+        message:
+          "adIds is required only for AD_IDS and must contain platform, bannerAds, rewardedAds, interstitialAds arrays.",
       },
     },
   },

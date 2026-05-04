@@ -23,6 +23,13 @@ const defaultWithdrawalConfig = {
   cooldownDays: DEFAULT_WITHDRAWAL_COOLDOWN_DAYS,
 };
 
+const defaultAdIds = {
+  platform: "android",
+  bannerAds: ["ca-app-pub-6853173736846507/6788049051"],
+  rewardedAds: ["ca-app-pub-6853173736846507/1717661562"],
+  interstitialAds: ["ca-app-pub-6853173736846507/9338190774"],
+};
+
 const seedGlobalSettings = async () => {
   await GlobalSetting.findOneAndUpdate(
     { type: "BASE_DOLLAR_VALUE" },
@@ -173,6 +180,13 @@ const seedGlobalSettings = async () => {
   }
   missionsSetting.missions = MISSIONS_DATA;
   await missionsSetting.save();
+
+  let adIdsSetting = await GlobalSetting.findOne({ type: "AD_IDS" });
+  if (!adIdsSetting) {
+    adIdsSetting = new GlobalSetting({ type: "AD_IDS" });
+  }
+  adIdsSetting.adIds = defaultAdIds;
+  await adIdsSetting.save();
 };
 
 export const globalSettingsService = {
