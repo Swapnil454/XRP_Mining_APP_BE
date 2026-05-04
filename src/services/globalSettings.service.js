@@ -6,6 +6,7 @@ import { MISSIONS_DATA } from "./missionsData.js";
 const DEFAULT_GLOBAL_SETTING_CREATED_AT = new Date("2025-10-17T00:00:00.000Z");
 const DEFAULT_BASE_DOLLAR_VALUE = 0.002;
 const DEFAULT_XRP_DOLLAR_VALUE = 1.36;
+const DEFAULT_REFERRAL_PERCENTAGE = 5;
 const DEFAULT_SURPRISE_GIFT_USD_VALUE = 0.000034;
 const DEFAULT_SURPRISE_GIFT_COOLDOWN_SECONDS = 60;
 const DEFAULT_MIN_WITHDRAW_XRP = 1;
@@ -61,6 +62,30 @@ const seedGlobalSettings = async () => {
       $set: {
         type: "XRP_DOLLAR_VALUE",
         value: DEFAULT_XRP_DOLLAR_VALUE,
+      },
+      $setOnInsert: {
+        createdAt: DEFAULT_GLOBAL_SETTING_CREATED_AT,
+      },
+      $unset: {
+        title: 1,
+        dailyRewardValues: 1,
+        surpriseGiftConfig: 1,
+        withdrawalConfig: 1,
+      },
+    },
+    {
+      upsert: true,
+      new: true,
+      setDefaultsOnInsert: true,
+    },
+  );
+
+  await GlobalSetting.findOneAndUpdate(
+    { type: "REFERRAL_PERCENTAGE" },
+    {
+      $set: {
+        type: "REFERRAL_PERCENTAGE",
+        value: DEFAULT_REFERRAL_PERCENTAGE,
       },
       $setOnInsert: {
         createdAt: DEFAULT_GLOBAL_SETTING_CREATED_AT,

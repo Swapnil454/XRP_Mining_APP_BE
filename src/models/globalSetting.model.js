@@ -11,6 +11,7 @@ const supportedGlobalSettingTypes = [
   "ABOUT_US",
   "MISSIONS",
   "AD_IDS",
+  "REFERRAL_PERCENTAGE",
 ];
 
 const hasValidDailyRewardValues = (valueMap) =>
@@ -150,15 +151,19 @@ const globalSettingSchema = new mongoose.Schema(
         validator(value) {
           if (
             this.type === "BASE_DOLLAR_VALUE" ||
-            this.type === "XRP_DOLLAR_VALUE"
+            this.type === "XRP_DOLLAR_VALUE" ||
+            this.type === "REFERRAL_PERCENTAGE"
           ) {
+            if (this.type === "REFERRAL_PERCENTAGE") {
+              return Number.isFinite(value) && value >= 0 && value <= 100;
+            }
             return Number.isFinite(value);
           }
 
           return value === null || value === undefined;
         },
         message:
-          "value is required only for BASE_DOLLAR_VALUE and XRP_DOLLAR_VALUE, and must be a valid number.",
+          "value is required only for BASE_DOLLAR_VALUE, XRP_DOLLAR_VALUE, and REFERRAL_PERCENTAGE (0 to 100).",
       },
     },
     title: {

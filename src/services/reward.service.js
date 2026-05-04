@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 import ReferralReward from "../models/referralReward.model.js";
 import Reward from "../models/reward.model.js";
 import User from "../models/user.model.js";
+import GlobalSetting from "../models/globalSetting.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { buildPagination, parsePaginationQuery } from "../utils/pagination.js";
 import { loadDollarRateConfig } from "./rateConfig.service.js";
@@ -14,7 +15,7 @@ const ALLOWED_SELECTED_HOURS = [1, 12];
 const XRP_DECIMALS = 10;
 const FREE_SPEED = "1 KH/s";
 const SECONDS_PER_HOUR = 3600;
-const REFERRAL_REWARD_PERCENTAGE = 0.05;
+const REFERRAL_REWARD_PERCENTAGE = 5;
 const DEFAULT_WALLET_BALANCE = "0.0000000000 XRP";
 const DEFAULT_MINING_RATE = "0.0032 XRP/hour";
 const SNAPSHOT_SYNC_INTERVAL_SECONDS = 15;
@@ -454,8 +455,13 @@ const createReferralRewardForInviteeClaim = async ({
     return existingReferralReward.toObject();
   }
 
+  const percentageConfig = await GlobalSetting.findOne({ type: "REFERRAL_PERCENTAGE" }).session(session);
+  const activePercentage = percentageConfig && Number.isFinite(percentageConfig.value)
+    ? percentageConfig.value
+    : REFERRAL_REWARD_PERCENTAGE;
+
   const referralRewardAmount = roundToXrpPrecision(
-    claimedAmount * REFERRAL_REWARD_PERCENTAGE,
+    claimedAmount * (activePercentage / 100),
   );
 
   if (referralRewardAmount <= 0) {
