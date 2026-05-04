@@ -776,7 +776,8 @@ const softDeleteUser = async ({ uid, email }) => {
     console.log(`[softDeleteUser] User ${normalizedUid} updated to 'deleted' in Firestore`);
   } catch (error) {
     console.error(`[softDeleteUser] Firestore update failed for ${normalizedUid}:`, error);
-    throw new ApiError(500, "Failed to update user status in Firestore.");
+    // If MongoDB update succeeded, we don't throw an error to the user.
+    // The account is already marked as deleted in the primary database.
   }
 };
 
