@@ -212,24 +212,7 @@ const assertMiningSessionValid = (reward) => {
   }
 };
 
-const shouldSyncSnapshotToStorage = ({ reward, snapshot, now }) => {
-  const storedCurrentPoints = Number(reward.currentMiningPoints || 0);
-  const storedTotalEarned = Number(reward.totalEarned || 0);
 
-  if (Math.abs(storedCurrentPoints - snapshot.totalEarned) > SYNC_EPSILON) {
-    return true;
-  }
-
-  if (Math.abs(storedTotalEarned - snapshot.totalEarned) > SYNC_EPSILON) {
-    return true;
-  }
-
-  if (!isValidDate(reward.lastUpdated)) {
-    return true;
-  }
-
-  return toSeconds(reward.lastUpdated, now) >= SNAPSHOT_SYNC_INTERVAL_SECONDS;
-};
 
 const getEffectiveDurationSeconds = ({ startTime, endTime, windowEnd }) => {
   if (
@@ -639,24 +622,6 @@ const getMiningStatus = async ({ uid, email }) => {
   const now = new Date();
   const snapshot = buildRewardSnapshot(activeReward, now);
 
-  if (shouldSyncSnapshotToStorage({ reward: activeReward, snapshot, now })) {
-    await Reward.updateOne(
-      {
-        _id: activeReward._id,
-        email: resolvedEmail,
-        isActive: true,
-        status: "mining",
-      },
-      {
-        $set: {
-          currentMiningPoints: snapshot.totalEarned,
-          totalEarned: snapshot.totalEarned,
-          lastUpdated: now,
-        },
-      },
-    );
-  }
-
   const rewardData = activeReward.toObject();
 
   rewardData.currentMiningPoints = snapshot.totalEarned;
@@ -733,10 +698,7 @@ const boostMining = async ({ uid, email, multiplier }) => {
       activeReward.currentMultiplierStartTime = now;
       activeReward.adsWatchedCount =
         Number(activeReward.adsWatchedCount || 0) + 1;
-      activeReward.totalEarned = roundToXrpPrecision(
-        sumClosedHistoryPoints(activeReward),
-      );
-      activeReward.currentMiningPoints = activeReward.totalEarned;
+      activeReward.currentMiningPoints = snapshot.totalEarned;
       activeReward.lastUpdated = now;
 
       await activeReward.save({ session });
