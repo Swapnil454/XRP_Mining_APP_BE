@@ -21,7 +21,7 @@ const withdrawSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["pending", "approved", "rejected"],
+      enum: ["pending", "paid", "rejected"],
       default: "pending",
       required: true,
       trim: true,

@@ -14,7 +14,7 @@ import { userService } from "./user.service.js";
 
 const WITHDRAWAL_CONFIG_TYPE = "WITHDRAWAL_CONFIG";
 const WITHDRAW_PENDING_STATUS = "pending";
-const WITHDRAW_PAID_STATUS = "approved";
+const WITHDRAW_PAID_STATUS = "paid";
 const XRP_DECIMALS = 10;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
