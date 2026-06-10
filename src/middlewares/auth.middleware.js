@@ -19,6 +19,7 @@ const verifyTokenAndLoadAuthState = async (authorizationHeader) => {
   const accountState = await userService.getUserAuthStateByUid(decodedToken.uid);
 
   return { accountState, decodedToken };
+  
 };
 
 export const authenticateNormal = asyncHandler(async (req, _res, next) => {
